@@ -341,7 +341,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.17'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.18'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -741,9 +741,18 @@ function confirmBox(title, text, label, fn) {
   modal(title, `<form><p>${esc(text)}</p>${footer(label, '<button type="button" class="btn" data-act="close">ยกเลิก</button>')}</form>`);
   onSubmit($('form', dlg), async () => { await fn(); dlg.close(); });
 }
-function accountOptions(sections, cur) {
-  const list = D.accounts.filter(a => sections.includes(a.section) && (!a.closed || a.id === cur));
-  return '<option value="">เลือกบัญชี</option>' + sections.map(s => { const x = list.filter(a => a.section === s); return x.length ? `<optgroup label="${SECTIONS[s].name}">${x.map(a => `<option value="${a.id}" ${a.id === cur ? 'selected' : ''}>${esc(a.name)} (${n0(a.balance)})</option>`).join('')}</optgroup>` : ''; }).join('');
+/** นับว่าแต่ละค่าถูกเลือกกี่ครั้งใน 90 วันล่าสุด ไว้เรียงตัวที่ใช้บ่อยขึ้นก่อน */
+function usage(key, match = () => true) {
+  const since = new Date(new Date(D.today) - 90 * 864e5).toISOString().slice(0, 10), n = {};
+  D.txs.forEach(t => { if (t.date >= since && t[key] && match(t)) n[t[key]] = (n[t[key]] || 0) + 1; });
+  return v => n[v] || 0;
+}
+/** used = จำนวนครั้งที่เลือกบัญชีนั้นในช่องแบบเดียวกัน: 5 อันดับแรกแยกไว้บนสุด ที่เหลืออยู่ตามประเภท */
+function accountOptions(sections, cur, used = () => 0) {
+  const list = D.accounts.filter(a => sections.includes(a.section) && (!a.closed || a.id === cur)).sort((a, b) => used(b.id) - used(a.id));
+  const top = list.length > 5 ? list.filter(a => used(a.id)).slice(0, 5) : [], rest = list.filter(a => !top.includes(a));
+  const group = (label, x) => x.length ? `<optgroup label="${label}">${x.map(a => `<option value="${a.id}" ${a.id === cur ? 'selected' : ''}>${esc(a.name)} (${n0(a.balance)})</option>`).join('')}</optgroup>` : '';
+  return '<option value="">เลือกบัญชี</option>' + group('ใช้บ่อย', top) + sections.map(s => group(SECTIONS[s].name, rest.filter(a => a.section === s))).join('');
 }
 const mainAccount = () => (open().find(a => a.id === D.settings.defaultAccount) || open('asset')[0])?.id || '';
 const dateField = v => `<label class="f">วันที่<input name="date" type="date" required value="${v || D.today}"></label>`;
@@ -752,15 +761,16 @@ function txForm(t = {}) {
   const f = { type: 'expense', category: '', amount: '', from: mainAccount(), to: '', note: '', date: D.today, ...t };
   if (f.type === 'income' && !t.id && !t.to) f.to = mainAccount();
   const draw = () => {
-    const cats = D.categories.filter(c => c.type === f.type).map(c => c.name);
+    const same = x => x.type === f.type, often = usage('category', same);
+    const cats = D.categories.filter(same).map(c => c.name).sort((a, b) => often(b) - often(a));
     if (f.category && t.id && f.type === t.type && !cats.includes(f.category)) cats.push(f.category);
     const A = ['asset', 'debt', 'invest'];
     modal(t.id ? 'แก้ไขรายการ' : 'จดรายการ', `<form>
       <div class="seg">${['expense', 'income', 'saving', 'transfer'].map(k => `<button type="button" data-type="${k}" style="--c:${TYPES[k].c === 'var(--income)' ? '#2b8335' : TYPES[k].c}" aria-pressed="${k === f.type}">${TYPES[k].name}</button>`).join('')}</div>
       <label class="f">จำนวนเงิน (บาท)<input class="amount num" name="amount" inputmode="decimal" autocomplete="off" required value="${f.amount}" placeholder="0"></label>
       ${f.type === 'transfer' ? '<p class="small muted">โอนระหว่างบัญชี ไม่นับเป็นรายรับหรือรายจ่าย ถ้าจ่ายหนี้ ให้กดที่บัญชีหนี้แล้วเลือก "จ่ายหนี้"</p>' : `<div><p class="small muted" style="margin-bottom:6px">หมวดหมู่</p><div class="chips">${cats.map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${c === f.category}">${esc(c)}</button>`).join('')}</div></div>`}
-      <div class="row">${f.type !== 'income' ? `<label class="f">${f.type === 'expense' ? 'จ่ายจาก' : 'จากบัญชี'}<select name="from" required>${accountOptions(f.type === 'saving' ? ['asset', 'invest'] : A, f.from)}</select></label>` : ''}
-      ${f.type !== 'expense' ? `<label class="f">${f.type === 'income' ? 'รับเข้า' : 'ไปบัญชี'}<select name="to" required>${accountOptions(f.type === 'saving' ? ['asset', 'invest'] : A, f.to)}</select></label>` : ''}
+      <div class="row">${f.type !== 'income' ? `<label class="f">${f.type === 'expense' ? 'จ่ายจาก' : 'จากบัญชี'}<select name="from" required>${accountOptions(f.type === 'saving' ? ['asset', 'invest'] : A, f.from, usage('from', same))}</select></label>` : ''}
+      ${f.type !== 'expense' ? `<label class="f">${f.type === 'income' ? 'รับเข้า' : 'ไปบัญชี'}<select name="to" required>${accountOptions(f.type === 'saving' ? ['asset', 'invest'] : A, f.to, usage('to', same))}</select></label>` : ''}
       ${dateField(f.date)}</div>
       <label class="f">รายละเอียด (ไม่บังคับ)<input name="note" maxlength="200" autocomplete="off" value="${esc(f.note)}"></label>
       ${footer('บันทึก', t.id ? `<button type="button" class="btn bad" data-act="delTx" data-id="${t.id}">ลบ</button>` : '<button class="btn" value="again">บันทึกแล้วจดต่อ</button>')}</form>`);
@@ -794,7 +804,7 @@ function payForm(id) {
   const a = acc(id);
   modal('จ่ายหนี้: ' + a.name, `<form><p class="muted">ยอดค้าง ฿${n2(a.balance)}</p><label class="f">จำนวนที่จ่าย (บาท)<input class="amount num" name="amount" inputmode="decimal" required autocomplete="off" value="${Math.max(0, (a.due ? a.need - a.paid : a.minPay) || 0) || ''}"></label>
     <label class="f">ในนี้เป็นดอกเบี้ย/ค่าธรรมเนียมเท่าไร (ไม่บังคับ)<input name="interest" inputmode="decimal" autocomplete="off" placeholder="0"></label><p class="small muted">ดอกเบี้ยจะนับเป็นรายจ่าย ส่วนที่เหลือไปลดยอดหนี้</p>
-    <div class="row"><label class="f">จ่ายจาก<select name="from" required>${accountOptions(['asset'], mainAccount())}</select></label>${dateField()}</div><label class="f">รายละเอียด (ไม่บังคับ)<input name="note" maxlength="200"></label>${footer('บันทึกการจ่าย')}</form>`);
+    <div class="row"><label class="f">จ่ายจาก<select name="from" required>${accountOptions(['asset'], mainAccount(), usage('from', t => t.type === 'transfer' && acc(t.to)?.section === 'debt'))}</select></label>${dateField()}</div><label class="f">รายละเอียด (ไม่บังคับ)<input name="note" maxlength="200"></label>${footer('บันทึกการจ่าย')}</form>`);
   onSubmit($('form', dlg), async v => { await change('payDebt', { ...v, to: id, amount: parseNum(v.amount), interest: parseNum(v.interest) }); dlg.close(); });
 }
 const canDraw = a => a.limit > 0 || /บัตร/.test(D.groups.find(g => g.id === a.groupId)?.name || '');
@@ -802,7 +812,7 @@ function drawForm(id) {
   const a = acc(id);
   modal('กดเงินสดจาก ' + a.name, `<form><p class="muted">หนี้ตอนนี้ ฿${n2(a.balance)}${a.limit ? ` · วงเงินเหลือ ฿${n2(Math.max(0, a.limit - a.balance))}` : ''}</p><label class="f">จำนวนเงินที่กด (บาท)<input class="amount num" name="amount" inputmode="decimal" required autocomplete="off"></label>
     <label class="f">ค่าธรรมเนียม (ไม่บังคับ)<input name="fee" inputmode="decimal" autocomplete="off" placeholder="0"></label><p class="small muted">หนี้บัตรเพิ่มเท่ากับเงินที่กดรวมค่าธรรมเนียม นับเป็นรายจ่ายเฉพาะค่าธรรมเนียม</p>
-    <div class="row"><label class="f">เงินเข้า<select name="to" required>${accountOptions(['asset'], open('asset')[0]?.id)}</select></label>${dateField()}</div><label class="f">รายละเอียด (ไม่บังคับ)<input name="note" maxlength="200"></label>${footer('บันทึก')}</form>`);
+    <div class="row"><label class="f">เงินเข้า<select name="to" required>${accountOptions(['asset'], open('asset')[0]?.id, usage('to', t => t.type === 'transfer' && acc(t.from)?.section === 'debt'))}</select></label>${dateField()}</div><label class="f">รายละเอียด (ไม่บังคับ)<input name="note" maxlength="200"></label>${footer('บันทึก')}</form>`);
   onSubmit($('form', dlg), async v => { await change('drawCash', { ...v, from: id, amount: parseNum(v.amount), fee: parseNum(v.fee) }); dlg.close(); });
 }
 /** สองช่องผูกกัน: ใส่ช่องไหนก็ได้ อีกช่องคำนวณให้ (ยอดตอนนี้ = ยอดเริ่มต้น + รายการที่จดแล้ว) */
