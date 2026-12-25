@@ -340,7 +340,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.13'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.14'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -704,7 +704,7 @@ function settingsView() {
       <label class="f">Chat ID ที่ให้แจ้งเตือน<input name="chat" value="${esc(s.chat)}" autocomplete="off"></label>
       <label class="f">แชทอื่นที่สั่งบอทได้ (คั่นด้วย ,)<input name="allowed" value="${esc(s.allowed)}" autocomplete="off"></label>
       <p class="err" role="alert"></p><div class="actions"><button class="btn main">บันทึกและทดสอบ</button></div></form>
-      <div class="group" style="margin-top:12px;display:grid;gap:10px"><button class="btn" data-act="webhook" ${s.hasToken || s.chatOn ? '' : 'disabled'}>${s.chatOn ? 'ปิดการพิมพ์จดผ่านบอท' : 'เปิดให้พิมพ์จดผ่านบอท'}</button><button class="btn" data-act="alerts" ${s.hasToken || s.alertsOn ? '' : 'disabled'}>${s.alertsOn ? 'ปิดการแจ้งเตือนอัตโนมัติ' : 'เปิดเตือนหนี้ตอนเช้าและสรุปตอนค่ำ'}</button></div></section>
+      <div class="group" style="margin-top:12px;display:grid;gap:10px"><button class="btn" data-act="webhook" ${s.hasToken || s.chatOn ? '' : 'disabled'}>${s.chatOn ? 'ปิดการพิมพ์จดผ่านบอท' : 'เปิดให้พิมพ์จดผ่านบอท'}</button><button class="btn" data-act="alerts" ${s.hasToken || s.alertsOn ? '' : 'disabled'}>${s.alertsOn ? 'ปิดการแจ้งเตือนอัตโนมัติ' : 'เปิดรายงานสิ้นวันและเตือนหนี้'}</button><button class="btn" data-act="report" ${s.hasToken ? '' : 'disabled'}>ส่งรายงานวันนี้ให้ดูเลย</button><p class="small muted">รายงานสิ้นวันส่งหลังเที่ยงคืนแบบไม่มีเสียง · เตือนหนี้ 8 โมงเช้า</p></div></section>
     <section class="card"><h2 style="margin-bottom:12px">บัญชีและข้อมูล</h2><label class="f">บัญชีหลัก (ใช้เมื่อไม่ได้ระบุ)<select data-change="main"><option value="">เลือกบัญชี</option>${open().filter(a => a.section !== 'invest').map(a => `<option value="${a.id}" ${a.id === s.defaultAccount ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
       <p style="margin:14px 0"><a href="${esc(s.sheetUrl)}" target="_blank" rel="noopener">เปิดข้อมูลใน Google Sheets</a></p>
       ${s.phones ? `<p style="margin:0 0 14px"><button class="btn bad" data-act="kick">ออกจากระบบมือถือทุกเครื่อง (${s.phones})</button></p>` : ''}
@@ -870,7 +870,7 @@ const ACT = {
   delCat: id => confirmBox(`ลบ "${D.categories.find(c => c.id === id).name}"?`, 'รายการที่เคยจดไว้ยังอยู่ แต่จะเลือกหมวดหมู่นี้ไม่ได้อีก', 'ลบ', () => change('deleteCategory', id)),
   kick: () => confirmBox('ออกจากระบบมือถือทุกเครื่อง?', 'ใช้เมื่อมือถือหายหรือเปลี่ยนเครื่อง ข้อมูลยังอยู่ครบ เครื่องที่ใช้อยู่ต้องล็อกอิน Google ใหม่', 'ออกจากระบบ', () => change('signOutMobile')),
   reopen: (id, el) => attempt(el, () => change('reopenAccount', id)),
-  webhook: (_, el) => attempt(el, () => change('setChatEntry', !D.settings.chatOn)), alerts: (_, el) => attempt(el, () => change('setAlerts', !D.settings.alertsOn))
+  webhook: (_, el) => attempt(el, () => change('setChatEntry', !D.settings.chatOn)), alerts: (_, el) => attempt(el, () => change('setAlerts', !D.settings.alertsOn)), report: (_, el) => attempt(el, () => change('sendReport'))
 };
 document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) ACT[el.dataset.act](el.dataset.id, el); });
 document.addEventListener('change', e => {
