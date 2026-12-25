@@ -224,7 +224,9 @@ table.heat tr.sum td { font-weight: 600; }
 .meter i { display: block; height: 100%; background: var(--c); }
 .filters { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 860px) { .filters { grid-template-columns: 150px 150px 200px 1fr; } }
-.half { display: grid; gap: 16px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
+.half { display: grid; gap: 16px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); } .half.pair { align-items: stretch; }
+.g4.three > :last-child { grid-column: 1 / -1; }
+@media (min-width: 860px) { .g4.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .g4.three > :last-child { grid-column: auto; } }
 .narrow { width: 100%; max-width: 760px; margin: 0 auto; }
 .dsum { padding: 20px 4px 12px; } .dsum .big { font-size: 34px; font-weight: 700; line-height: 1.25; }
 .drow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(76px, auto); gap: 14px; align-items: center; padding: 13px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; width: 100%; }
@@ -338,7 +340,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.12'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.13'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -462,7 +464,7 @@ const hbars = (items, c) => { const max = Math.max(...items.map(i => i[1])); ret
 /** เงินที่ใช้ลดหนี้สุทธิ: จ่ายหนี้เป็นบวก รูดบัตรหรือกู้เพิ่มเป็นลบ ใช้หาเงินสดที่เหลือจริง */
 const isDebt = id => acc(id)?.section === 'debt';
 const debtPaid = t => t.type === 'adjust' ? 0 : (isDebt(t.to) ? t.amount : 0) - (isDebt(t.from) ? t.amount : 0);
-const flowNote = v => v > 0 ? `หักเงินที่จ่ายหนี้ ${n0(v)} แล้ว` : v < 0 ? `รวมส่วนที่รูด/กู้ไว้ ${n0(-v)}` : 'รับ − จ่าย − ออม';
+const flowNote = (v, saved = true) => v > 0 ? `หักเงินที่จ่ายหนี้ ${n0(v)} แล้ว` : v < 0 ? `รวมส่วนที่รูด/กู้ไว้ ${n0(-v)}` : saved ? 'รับ − จ่าย − ออม' : 'รับ − จ่าย';
 function yearRows(y) {
   const rows = Array.from({ length: 12 }, () => ({ income: 0, expense: 0, saving: 0, debt: 0, flow: 0, any: false }));
   D.txs.forEach(t => { if (t.type !== 'adjust' && t.date.startsWith(y + '-')) { const r = rows[+t.date.slice(5, 7) - 1]; if (MAIN.includes(t.type)) r[t.type] += t.amount; r.debt += debtPaid(t); r.any = true; } });
@@ -632,10 +634,12 @@ function unexplainedCard(list) {
 function monthView() {
   const list = D.txs.filter(t => t.date.startsWith(month)), sum = k => list.reduce((n, t) => t.type === k ? n + t.amount : n, 0);
   const v = { income: sum('income'), expense: sum('expense'), saving: sum('saving') }; const paid = list.reduce((n, t) => n + debtPaid(t), 0); v.flow = v.income - v.expense - v.saving - paid;
-  const kpi = (k, name) => `<div class="kpi" style="--c:var(--${k})"><span class="small muted">${name}</span><b class="num">${n2(v[k])}</b>${k === 'flow' ? `<span class="small muted">${flowNote(paid)}</span>` : ''}</div>`;
+  const kpi = (k, name) => `<div class="kpi" style="--c:var(--${k})"><span class="small muted">${name}</span><b class="num">${n2(v[k])}</b>${k === 'flow' ? `<span class="small muted">${flowNote(paid, v.saving)}</span>` : ''}</div>`;
+  // เจ้าของยังไม่เน้นเงินออม: เดือนที่ไม่มีเงินออมไม่ต้องแสดงกล่อง ถ้ามีต้องแสดง ไม่งั้นคงเหลือจะดูไม่ตรง
+  const types = MAIN.filter(t => t !== 'saving' || v.saving);
   return `<div class="stack"><div class="head" style="margin:0"><h2 style="font-size:19px">สรุปรายเดือน</h2><div class="month"><button class="icon" data-act="month" data-id="-1" aria-label="เดือนก่อน">‹</button><b>${monthText(month)}</b><button class="icon" data-act="month" data-id="1" aria-label="เดือนถัดไป">›</button></div></div>
-    <div class="g4">${kpi('income', 'รายรับ')}${kpi('expense', 'รายจ่าย')}${kpi('saving', 'เงินออม')}${kpi('flow', 'คงเหลือ')}</div>
-    <div class="g3">${MAIN.map(t => {
+    <div class="g4 ${v.saving ? '' : 'three'}">${types.map(t => kpi(t, TYPES[t].name)).join('')}${kpi('flow', 'คงเหลือ')}</div>
+    <div class="${v.saving ? 'g3' : 'half pair'}">${types.map(t => {
       const cats = Object.entries(sumBy(list.filter(x => x.type === t), x => x.category)).sort((a, b) => b[1] - a[1]);
       if (!cats.length) return `<section class="card"><h2>${TYPES[t].name}</h2><p class="empty">ยังไม่มีรายการเดือนนี้</p></section>`;
       const color = i => i < SLICES.length ? SLICES[i] : '#9aa3b0', rest = cats.slice(SLICES.length).reduce((n, c) => n + c[1], 0);
