@@ -105,9 +105,9 @@
   color-scheme: light;
   --page: #f3f5f8; --card: #fff; --ink: #1b2330; --ink2: #5b6676; --line: #e3e7ee; --axis: #bcc4d0;
   --brand: #1f4e79; --brand-soft: #e8f0f8;
-  --income: #3fae49; --expense: #c93434; --saving: #2a78d6; --flow: #b98300;
-  --income-ink: #1c6e25; --expense-ink: #b02626; --saving-ink: #1d5cab; --flow-ink: #7d5800;
-  --income-soft: #e6f5e7; --expense-soft: #fbe9e9; --saving-soft: #e6f0fc; --flow-soft: #fdf3d9;
+  --income: #3fae49; --expense: #c93434; --blue: #2a78d6; --flow: #b98300;
+  --income-ink: #1c6e25; --expense-ink: #b02626; --blue-ink: #1d5cab; --flow-ink: #7d5800;
+  --income-soft: #e6f5e7; --expense-soft: #fbe9e9; --blue-soft: #e6f0fc; --flow-soft: #fdf3d9;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -118,12 +118,12 @@ h3 { font-size: 14px; font-weight: 600; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { opacity: .55; cursor: default; }
-:focus-visible { outline: 2px solid var(--saving); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 [hidden] { display: none !important; }
 .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .muted { color: var(--ink2); }
 .small { font-size: 13px; }
-.income { color: var(--income-ink); } .expense { color: var(--expense-ink); } .saving { color: var(--saving-ink); } .flow { color: var(--flow-ink); }
+.income { color: var(--income-ink); } .expense { color: var(--expense-ink); } .saving { color: var(--blue-ink); } .flow { color: var(--flow-ink); }
 
 /* โครงหน้า */
 header { position: sticky; top: 0; z-index: 20; background: var(--card); border-bottom: 1px solid var(--line); }
@@ -155,7 +155,7 @@ main { max-width: 1240px; margin: auto; padding: 20px 16px 48px; }
 .btn.sm { padding: 4px 10px; font-size: 13px; }
 .icon { border: 0; background: none; border-radius: 8px; min-width: 36px; height: 36px; color: var(--ink2); font-size: 18px; line-height: 1; }
 .icon:hover { background: var(--page); color: var(--ink); }
-.link { border: 0; background: none; padding: 0; color: var(--saving-ink); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.link { border: 0; background: none; padding: 0; color: var(--blue-ink); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 label.f { display: grid; gap: 4px; font-size: 13px; color: var(--ink2); min-width: 0; }
 input, select { width: 100%; min-width: 0; height: 42px; border: 1px solid var(--axis); border-radius: 8px; padding: 0 12px; background: #fff; font-size: 16px; color: var(--ink); }
 .row { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -201,7 +201,7 @@ table.heat th, table.heat td { padding: 6px 8px; }
 table.heat th:first-child, table.heat td:first-child { position: sticky; left: 0; background: var(--card); min-width: 118px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 table.heat tr.sec th { background: var(--s); color: var(--ink); font-weight: 600; }
 table.heat tr.sum td { font-weight: 600; }
-.dayb { border: 0; background: none; padding: 2px 4px; margin: -2px -4px; border-radius: 6px; color: var(--saving-ink); font-weight: 600; white-space: nowrap; } .dayb:hover { background: var(--card); } .dayb small { font-weight: 400; color: var(--ink2); }
+.dayb { border: 0; background: none; padding: 2px 4px; margin: -2px -4px; border-radius: 6px; color: var(--blue-ink); font-weight: 600; white-space: nowrap; } .dayb:hover { background: var(--card); } .dayb small { font-weight: 400; color: var(--ink2); }
 .cats td { padding: 6px 4px; } .cats td:first-child { overflow-wrap: anywhere; }
 .pill { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 13px; font-weight: 500; background: var(--s); white-space: nowrap; }
 
@@ -228,7 +228,7 @@ table.heat tr.sum td { font-weight: 600; }
 @media (min-width: 860px) { .filters { grid-template-columns: 150px 150px 200px 1fr; } }
 .half { display: grid; gap: 16px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); } .half.pair { align-items: stretch; }
 .g4.three > :last-child { grid-column: 1 / -1; }
-@media (min-width: 860px) { .g4.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .g4.three > :last-child { grid-column: auto; } }
+@media (min-width: 860px) { .g4.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g4.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .g4.three > :last-child { grid-column: auto; } }
 .narrow { width: 100%; max-width: 760px; margin: 0 auto; }
 .dsum { padding: 20px 4px 12px; } .dsum .big { font-size: 34px; font-weight: 700; line-height: 1.25; }
 .drow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(76px, auto); gap: 14px; align-items: center; padding: 13px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; width: 100%; }
@@ -241,7 +241,7 @@ summary { cursor: pointer; padding: 12px 16px; background: var(--card); border: 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { border: 1px solid var(--axis); background: #fff; border-radius: 20px; padding: 6px 14px; font-size: 14px; }
 .chip[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
-.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--page); padding: 4px; border-radius: 10px; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--page); padding: 4px; border-radius: 10px; }
 .seg button { border: 0; background: none; border-radius: 7px; padding: 8px 2px; font-weight: 500; color: var(--ink2); }
 .seg button[aria-pressed=true] { background: var(--c); color: #fff; }
 .month { display: flex; align-items: center; gap: 2px; }
@@ -254,9 +254,9 @@ dialog { border: 0; border-radius: 16px; padding: 20px; width: min(480px, calc(1
 dialog::backdrop { background: rgba(20, 28, 40, .5); }
 .amount { height: 60px; font-size: 28px; font-weight: 600; text-align: right; }
 #toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 10px; z-index: 70; max-width: calc(100vw - 32px); }
-#busy { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 80; background: linear-gradient(90deg, transparent, var(--saving), transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: slide 1s linear infinite; }
+#busy { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 80; background: linear-gradient(90deg, transparent, var(--blue), transparent); background-size: 50% 100%; background-repeat: no-repeat; animation: slide 1s linear infinite; }
 @keyframes slide { from { background-position: -60% 0; } to { background-position: 160% 0; } }
-@media (prefers-reduced-motion: reduce) { #busy { animation: none; background: var(--saving); } }
+@media (prefers-reduced-motion: reduce) { #busy { animation: none; background: var(--blue); } }
 #start { min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
 #start .card { width: min(380px, 100%); padding: 28px 24px; }
 
@@ -296,7 +296,7 @@ nav svg { display: block; width: 27px; height: 27px; fill: none; stroke: current
 
 /* หน้าแรก */
 .hero { border-radius: 22px; padding: 24px 22px; } .hero .total { font-size: 42px; } .hero dd { font-size: 20px; }
-.quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.quick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .q { border: 0; background: var(--card); border-radius: 18px; padding: 14px 2px 12px; display: grid; justify-items: center; gap: 8px; font-size: 16px; font-weight: 500; box-shadow: 0 1px 4px rgba(20, 40, 70, .08); }
 .q i { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--s); color: var(--k); }
 .go { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 60px; border: 0; background: var(--card); border-radius: 18px; padding: 0 18px; font-weight: 500; box-shadow: 0 1px 4px rgba(20, 40, 70, .08); }
@@ -343,21 +343,20 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.27'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.28'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
   income: { name: 'รายรับ', c: 'var(--income)', s: 'var(--income-soft)', rgb: '63,174,73' },
   expense: { name: 'รายจ่าย', c: 'var(--expense)', s: 'var(--expense-soft)', rgb: '201,52,52' },
-  saving: { name: 'เงินออม', c: 'var(--saving)', s: 'var(--saving-soft)', rgb: '42,120,214' },
   transfer: { name: 'โอน', c: '#5b6676', s: '#eceff3' },
   adjust: { name: 'ปรับยอด', c: '#8a94a3', s: '#eceff3' }
 };
-const MAIN = ['income', 'expense', 'saving'];
+const MAIN = ['income', 'expense'];
 const SECTIONS = {
   asset: { name: 'สินทรัพย์', c: 'var(--income)', hint: 'เงินสด ธนาคาร Wallet' },
   debt: { name: 'หนี้สิน', c: 'var(--expense)', hint: 'บัตร เงินกู้ บ้าน รถ' },
-  invest: { name: 'การลงทุน', c: 'var(--saving)', hint: 'CXM และพอร์ตอื่น' }
+  invest: { name: 'การลงทุน', c: 'var(--blue)', hint: 'CXM และพอร์ตอื่น' }
 };
 const SLICES = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2'];
 const MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -446,7 +445,7 @@ function yearChart(rows, w) {
     s += `<text x="${x0 + step / 2}" y="${h - 6}" text-anchor="middle">${w < 460 ? i + 1 : MON[i]}</text>
       <rect x="${x0}" y="0" width="${step}" height="${h}" fill="transparent" data-tip="${esc(`<b>${MONTHS[i]}</b><br>` + MAIN.map(t => `${TYPES[t].name} ฿${n2(r[t])}`).join('<br>') + (r.flow < 0 ? '' : `<br>กระแสเงินสด ฿${n2(r.flow)}`))}"/>`;
   });
-  return `<svg class="chart" viewBox="0 0 ${w} ${h}" height="${h}" role="img" aria-label="กราฟรายรับ รายจ่าย เงินออม รายเดือน ตัวเลขอยู่ในตารางด้านล่าง">${s}</svg>`;
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" height="${h}" role="img" aria-label="กราฟรายรับและรายจ่ายรายเดือน ตัวเลขอยู่ในตารางด้านล่าง">${s}</svg>`;
 }
 function donut(items, label, center = true) {
   const sum = items.reduce((n, i) => n + i.v, 0), R = 70, r = 46, C = 80;
@@ -467,17 +466,17 @@ const hbars = (items, c) => { const max = Math.max(...items.map(i => i[1])); ret
 /** เงินที่ใช้ลดหนี้สุทธิ: จ่ายหนี้เป็นบวก รูดบัตรหรือกู้เพิ่มเป็นลบ ใช้หาเงินสดที่เหลือจริง */
 const isDebt = id => acc(id)?.section === 'debt';
 const debtPaid = t => t.type === 'adjust' ? 0 : (isDebt(t.to) ? t.amount : 0) - (isDebt(t.from) ? t.amount : 0);
-const flowNote = (v, saved = true) => v > 0 ? `หักเงินที่จ่ายหนี้ ${n0(v)} แล้ว` : v < 0 ? `รวมส่วนที่รูด/กู้ไว้ ${n0(-v)}` : saved ? 'รับ − จ่าย − ออม' : 'รับ − จ่าย';
+const flowNote = v => v > 0 ? `หักเงินที่จ่ายหนี้ ${n0(v)} แล้ว` : v < 0 ? `รวมส่วนที่รูด/กู้ไว้ ${n0(-v)}` : 'รับ − จ่าย';
 function yearRows(y) {
-  const rows = Array.from({ length: 12 }, () => ({ income: 0, expense: 0, saving: 0, debt: 0, flow: 0, any: false }));
+  const rows = Array.from({ length: 12 }, () => ({ income: 0, expense: 0, debt: 0, flow: 0, any: false }));
   D.txs.forEach(t => { if (t.type !== 'adjust' && t.date.startsWith(y + '-')) { const r = rows[+t.date.slice(5, 7) - 1]; if (MAIN.includes(t.type)) r[t.type] += t.amount; r.debt += debtPaid(t); r.any = true; } });
-  rows.forEach(r => { r.flow = r.income - r.expense - r.saving - r.debt; });
+  rows.forEach(r => { r.flow = r.income - r.expense - r.debt; });
   return rows;
 }
 function worthCard() {
   const a = total('asset'), i = total('invest');
   return `<section class="card worth"><div><p class="muted">ทรัพย์สินรวม (สินทรัพย์ + การลงทุน)</p><p class="total num">${baht(a + i)}</p></div>
-    <dl><div><dt><i class="dot" style="--c:var(--income)"></i>สินทรัพย์</dt><dd class="num">${n0(a)}</dd></div><div><dt><i class="dot" style="--c:var(--saving)"></i>การลงทุน</dt><dd class="num">${n0(i)}</dd></div></dl></section>`;
+    <dl><div><dt><i class="dot" style="--c:var(--income)"></i>สินทรัพย์</dt><dd class="num">${n0(a)}</dd></div><div><dt><i class="dot" style="--c:var(--blue)"></i>การลงทุน</dt><dd class="num">${n0(i)}</dd></div></dl></section>`;
 }
 /** ทรัพย์สินรวมย้อนหลังรายวัน: เริ่มจากยอดวันนี้แล้วถอยรายการออกทีละวัน */
 function worthSeries(days = 30) {
@@ -507,16 +506,16 @@ function lineChart(pts, w) {
   const path = list => list.map((i, k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)} ${y(pts[i].v).toFixed(1)}`).join(''), idx = pts.map((_, i) => i), end = pts.length - 1;
   // เส้นทึบเริ่มจากวันก่อนรายการแรก (ยอดเริ่มต้น) เส้นประคือช่วงก่อนเริ่มจด
   const from = Math.max(0, pts.findIndex(p => p.known) - 1);
-  let s = '<defs><linearGradient id="wfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--saving)" stop-opacity=".22"/><stop offset="1" stop-color="var(--saving)" stop-opacity="0"/></linearGradient></defs>';
+  let s = '<defs><linearGradient id="wfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--blue)" stop-opacity=".22"/><stop offset="1" stop-color="var(--blue)" stop-opacity="0"/></linearGradient></defs>';
   for (let v = lo; v <= hi + step / 2; v += step) s += `<line x1="${L}" x2="${w - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${Math.abs(hi) >= 1e6 ? +(v / 1e6).toFixed(2) + 'M' : n0(v)}</text>`;
   const gap = w < 460 ? 10 : 5;
   for (let i = end; i >= 0; i -= gap) { const [, m, d] = pts[i].day.split('-').map(Number); s += `<text x="${x(i)}" y="${h - 6}" text-anchor="${i === end ? 'end' : 'middle'}">${d} ${MON[m - 1]}</text>`; }
   s += `<path d="${path(idx)}L${x(end)} ${h - B}L${x(0)} ${h - B}z" fill="url(#wfill)"/>`;
   if (from > 0) s += `<path d="${path(idx.slice(0, from + 1))}" fill="none" stroke="var(--axis)" stroke-width="2" stroke-dasharray="4 4"/>`;
-  s += `<path d="${path(idx.slice(from))}" fill="none" stroke="var(--saving)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(end)}" cy="${y(pts[end].v)}" r="4" fill="var(--saving)" stroke="var(--card)" stroke-width="2"/>`;
+  s += `<path d="${path(idx.slice(from))}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(end)}" cy="${y(pts[end].v)}" r="4" fill="var(--blue)" stroke="var(--card)" stroke-width="2"/>`;
   pts.forEach((p, i) => {
     const tip = `<b>${dateText(p.day)}</b><br>ทรัพย์สินรวม ฿${n2(p.v)}` + (p.in ? `<br>เข้า ฿${n2(p.in)}` : '') + (p.out ? `<br>ออก ฿${n2(p.out)}` : '') + (p.known ? '' : '<br>ก่อนเริ่มจด');
-    s += `<g class="pt"><line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${h - B}" stroke="var(--axis)"/><circle cx="${x(i)}" cy="${y(p.v)}" r="5" fill="var(--saving)" stroke="var(--card)" stroke-width="2"/><rect x="${x(i) - bw / 2}" y="0" width="${bw}" height="${h}" fill="transparent" data-tip="${esc(tip)}"/></g>`;
+    s += `<g class="pt"><line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${h - B}" stroke="var(--axis)"/><circle cx="${x(i)}" cy="${y(p.v)}" r="5" fill="var(--blue)" stroke="var(--card)" stroke-width="2"/><rect x="${x(i) - bw / 2}" y="0" width="${bw}" height="${h}" fill="transparent" data-tip="${esc(tip)}"/></g>`;
   });
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" height="${h}" role="img" aria-label="กราฟเส้นทรัพย์สินรวม 30 วันล่าสุด วันนี้ ${n2(pts[end].v)} บาท">${s}</svg>`;
 }
@@ -524,7 +523,7 @@ function heroCard() {
   const now = D.today.slice(0, 7), month = k => D.txs.reduce((n, t) => t.type === k && t.date.startsWith(now) ? n + t.amount : n, 0);
   const stat = (name, v) => `<div><dt>${name}</dt><dd class="num">${n2(v)}</dd></div>`;
   return `<section class="hero"><div><p>ทรัพย์สินรวม</p><p class="total num">${baht(total('asset') + total('invest'))}</p></div>
-    <dl>${stat('สินทรัพย์', total('asset'))}${stat('การลงทุน', total('invest'))}${stat('รายรับเดือนนี้', month('income'))}${stat('เงินออมเดือนนี้', month('saving'))}</dl></section>`;
+    <dl>${stat('สินทรัพย์', total('asset'))}${stat('การลงทุน', total('invest'))}${stat('รายรับเดือนนี้', month('income'))}${stat('รายจ่ายเดือนนี้', month('expense'))}</dl></section>`;
 }
 function shareCard() {
   const all = D.groups.filter(g => g.section !== 'debt').map(g => ({ name: g.name, c: groupColor(g), v: open().filter(a => a.groupId === g.id).reduce((n, a) => n + a.balance, 0) }));
@@ -594,7 +593,7 @@ function debtBoard(all, owed) {
   } else {
     const list = [...owed].sort((x, y) => interest(y) - interest(x)), max = Math.max(1, ...list.map(interest)), miss = list.filter(a => !a.rate).length;
     title = 'ดอกเบี้ยโดยประมาณต่อเดือน'; big = sum(list, interest); note = 'บาท · เรียงจากเสียมากสุด' + (miss ? ` · ยังไม่รวม ${miss} รายการที่ไม่ได้ใส่ดอกเบี้ย` : '');
-    rows = list.map(a => row(a, a.rate ? `<span class="rt num">${a.rate}%</span>${bar(interest(a) / max * 100, 'saving')}` : '', a.rate ? n0(interest(a)) : none('ยังไม่ใส่')));
+    rows = list.map(a => row(a, a.rate ? `<span class="rt num">${a.rate}%</span>${bar(interest(a) / max * 100, 'blue')}` : '', a.rate ? n0(interest(a)) : none('ยังไม่ใส่')));
     empty = 'ไม่มีหนี้ค้าง';
   }
   return `<section class="card"><div class="seg" style="--c:var(--brand);grid-template-columns:repeat(3,1fr)">${DEBT_TABS.map(([id, name]) => `<button data-act="debtTab" data-id="${id}" aria-pressed="${id === debtTab}">${name}</button>`).join('')}</div>
@@ -611,22 +610,21 @@ function homeView() {
   const share = MAIN.map(t => ({ name: TYPES[t].name, v: sum(t), c: TYPES[t].c })).filter(i => i.v > 0);
   return `<div class="stack">${heroCard()}<div class="g2">${moveCard()}${shareCard()}</div>
     <div class="head" style="margin:8px 0 0"><h2 style="font-size:19px">ภาพรวมทั้งปี</h2><select data-change="year" aria-label="เลือกปี" style="width:130px">${years.map(y => `<option value="${y}" ${y === year ? 'selected' : ''}>ปี ${y + 543}</option>`).join('')}</select></div>
-    <div class="${sum('flow') < 0 ? 'g3' : 'g4'}">${kpi('income', 'รายรับ')}${kpi('expense', 'รายจ่าย')}${kpi('saving', 'เงินออม')}${sum('flow') < 0 ? '' : kpi('flow', 'กระแสเงินสด')}</div>
+    <div class="g4 ${sum('flow') < 0 ? 'two' : 'three'}">${kpi('income', 'รายรับ')}${kpi('expense', 'รายจ่าย')}${sum('flow') < 0 ? '' : kpi('flow', 'กระแสเงินสด')}</div>
     ${!share.length ? `<section class="card empty">ยังไม่มีรายการในปีนี้<br><br><button class="btn main" data-act="newTx">จดรายการแรก</button></section>` : `
-    <div class="g2"><section class="card"><div class="head"><h2>รายรับ รายจ่าย เงินออม รายเดือน</h2>${legend()}</div><div id="ychart"></div></section>
-      <section class="card"><h2>สัดส่วนทั้งปี</h2>${donut(share, 'สัดส่วนรายรับ รายจ่าย เงินออม', false)}<table class="cats"><tbody>${share.map(i => `<tr><td><i class="dot" style="--c:${i.c}"></i>${i.name}</td><td class="r num">${n0(i.v)}</td></tr>`).join('')}</tbody></table>
-      ${sum('income') > 0 ? `<p class="small muted" style="margin-top:10px">ออมได้ ${(sum('saving') / sum('income') * 100).toFixed(1)}% ของรายรับ</p>` : ''}</section></div>
-    <div class="g3">${MAIN.map(t => { const top = Object.entries(sumBy(inYear.filter(x => x.type === t), x => x.category)).sort((a, b) => b[1] - a[1]).slice(0, 10); return `<section class="card"><h2 style="margin-bottom:8px">Top 10 ${TYPES[t].name}</h2>${top.length ? hbars(top, TYPES[t].c) : '<p class="empty">ยังไม่มี</p>'}</section>`; }).join('')}</div>
+    <div class="g2"><section class="card"><div class="head"><h2>รายรับและรายจ่ายรายเดือน</h2>${legend()}</div><div id="ychart"></div></section>
+      <section class="card"><h2>สัดส่วนทั้งปี</h2>${donut(share, 'สัดส่วนรายรับและรายจ่าย', false)}<table class="cats"><tbody>${share.map(i => `<tr><td><i class="dot" style="--c:${i.c}"></i>${i.name}</td><td class="r num">${n0(i.v)}</td></tr>`).join('')}</tbody></table></section></div>
+    <div class="half pair">${MAIN.map(t => { const top = Object.entries(sumBy(inYear.filter(x => x.type === t), x => x.category)).sort((a, b) => b[1] - a[1]).slice(0, 10); return `<section class="card"><h2 style="margin-bottom:8px">Top 10 ${TYPES[t].name}</h2>${top.length ? hbars(top, TYPES[t].c) : '<p class="empty">ยังไม่มี</p>'}</section>`; }).join('')}</div>
     <section class="card"><div class="head"><h2>รายละเอียดต่อเดือน</h2><span class="small muted">สีเข้ม = ยอดมาก</span></div>${heatTable(rows, inYear, active)}</section>`}</div>`;
 }
 const WEEK = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
-/** ตารางแยกวันของเดือน: มีเฉพาะวันที่มีรายรับ รายจ่าย เงินออม หรือการจ่าย/ก่อหนี้ */
+/** ตารางแยกวันของเดือน: มีเฉพาะวันที่มีรายรับ รายจ่าย หรือการจ่าย/ก่อหนี้ */
 function dayCard(list) {
   const used = list.filter(t => MAIN.includes(t.type) || debtPaid(t)), days = [...new Set(used.map(t => t.date))].sort();
   if (!days.length) return '';
-  const rows = days.map(() => ({ income: 0, expense: 0, saving: 0, debt: 0, flow: 0 })), at = t => days.indexOf(t.date);
+  const rows = days.map(() => ({ income: 0, expense: 0, debt: 0, flow: 0 })), at = t => days.indexOf(t.date);
   used.forEach(t => { const r = rows[at(t)]; if (MAIN.includes(t.type)) r[t.type] += t.amount; r.debt += debtPaid(t); });
-  rows.forEach(r => { r.flow = Math.round((r.income - r.expense - r.saving - r.debt) * 100) / 100; });
+  rows.forEach(r => { r.flow = Math.round((r.income - r.expense - r.debt) * 100) / 100; });
   const head = days.map(d => `<button class="dayb" data-act="day" data-id="${d}" aria-label="ดูรายการวันที่ ${dateText(d)}"><small>${WEEK[new Date(d).getUTCDay()]}</small> ${+d.slice(8)}</button>`);
   return `<section class="card"><div class="head"><h2>รายละเอียดต่อวัน</h2><span class="small muted">แตะที่วันเพื่อดูรายการ · สีเข้ม = ยอดมาก</span></div>${heatTable(rows, used, 1, { head, at, fmt: n2, daily: true })}</section>`;
 }
@@ -704,13 +702,11 @@ function planText() {
 }
 function monthView() {
   const list = D.txs.filter(t => t.date.startsWith(month)), sum = k => list.reduce((n, t) => t.type === k ? n + t.amount : n, 0);
-  const v = { income: sum('income'), expense: sum('expense'), saving: sum('saving') }; const paid = list.reduce((n, t) => n + debtPaid(t), 0); v.flow = v.income - v.expense - v.saving - paid;
-  const kpi = (k, name) => `<div class="kpi" style="--c:var(--${k})"><span class="small muted">${name}</span><b class="num">${n2(v[k])}</b>${k === 'flow' ? `<span class="small muted">${flowNote(paid, v.saving)}</span>` : ''}</div>`;
-  // เจ้าของยังไม่เน้นเงินออม: เดือนที่ไม่มีเงินออมไม่ต้องแสดงกล่อง ถ้ามีต้องแสดง ไม่งั้นคงเหลือจะดูไม่ตรง
-  const types = MAIN.filter(t => t !== 'saving' || v.saving);
+  const v = { income: sum('income'), expense: sum('expense') }; const paid = list.reduce((n, t) => n + debtPaid(t), 0); v.flow = v.income - v.expense - paid;
+  const kpi = (k, name) => `<div class="kpi" style="--c:var(--${k})"><span class="small muted">${name}</span><b class="num">${n2(v[k])}</b>${k === 'flow' ? `<span class="small muted">${flowNote(paid)}</span>` : ''}</div>`;
   return `<div class="stack"><div class="head" style="margin:0"><h2 style="font-size:19px">สรุปรายเดือน</h2><div class="month"><button class="icon" data-act="month" data-id="-1" aria-label="เดือนก่อน">‹</button><b>${monthText(month)}</b><button class="icon" data-act="month" data-id="1" aria-label="เดือนถัดไป">›</button></div></div>
-    <div class="g4 ${v.saving ? '' : 'three'}">${types.map(t => kpi(t, TYPES[t].name)).join('')}${kpi('flow', 'คงเหลือ')}</div>
-    <div class="${v.saving ? 'g3' : 'half pair'}">${types.map(t => {
+    <div class="g4 three">${MAIN.map(t => kpi(t, TYPES[t].name)).join('')}${kpi('flow', 'คงเหลือ')}</div>
+    <div class="half pair">${MAIN.map(t => {
       const cats = Object.entries(sumBy(list.filter(x => x.type === t), x => x.category)).sort((a, b) => b[1] - a[1]);
       if (!cats.length) return `<section class="card"><h2>${TYPES[t].name}</h2><p class="empty">ยังไม่มีรายการเดือนนี้</p></section>`;
       const color = i => i < SLICES.length ? SLICES[i] : '#9aa3b0', rest = cats.slice(SLICES.length).reduce((n, c) => n + c[1], 0);
@@ -731,7 +727,7 @@ function txList() {
   const list = filtered(), sum = k => list.reduce((n, t) => t.type === k ? n + t.amount : n, 0);
   if (!list.length) return '<p class="empty">ไม่พบรายการ</p>';
   let last = '';
-  return `<p class="small muted" style="padding:4px 6px">${list.length} รายการ · รับ ${n2(sum('income'))} · จ่าย ${n2(sum('expense'))} · ออม ${n2(sum('saving'))}</p><div class="list">` + list.slice(0, shown).map(t => {
+  return `<p class="small muted" style="padding:4px 6px">${list.length} รายการ · รับ ${n2(sum('income'))} · จ่าย ${n2(sum('expense'))}</p><div class="list">` + list.slice(0, shown).map(t => {
     const day = t.date !== last ? `<div class="day">${dateText(t.date)}</div>` : ''; last = t.date;
     return `${day}<button class="item" data-act="editTx" data-id="${t.id}"><i class="tag" style="--c:${TYPES[t.type].c}"></i><span class="m">${esc(t.category || TYPES[t.type].name)}${t.note ? ` <span class="muted">· ${esc(t.note)}</span>` : ''}<small>${esc(flowText(t))}</small></span><span class="pill" style="--s:${TYPES[t.type].s}">${TYPES[t.type].name}</span><span class="e num ${t.type}"><b>${signed(t)}</b></span></button>`;
   }).join('') + `</div>${list.length > shown ? '<p style="text-align:center;padding-top:12px"><button class="btn" data-act="more">แสดงเพิ่ม</button></p>' : ''}`;
@@ -777,7 +773,7 @@ function accountsView() {
 function settingsView() {
   const s = D.settings, closed = D.accounts.filter(a => a.closed);
   return `<div class="stack"><h2 style="font-size:19px">ตั้งค่า</h2>
-    <div class="g3" style="align-items:start">${MAIN.map(t => `<section class="card sechead" style="--c:${TYPES[t].c}"><div class="head"><h2>หมวดหมู่${TYPES[t].name}</h2><button class="btn sm" data-act="newCat" data-id="${t}">+ เพิ่ม</button></div>${D.categories.filter(c => c.type === t).map(c => `<div class="catrow"><span>${esc(c.name)}</span><button class="icon" data-act="editCat" data-id="${c.id}" aria-label="แก้ชื่อ ${esc(c.name)}">✎</button><button class="icon" data-act="delCat" data-id="${c.id}" aria-label="ลบ ${esc(c.name)}">×</button></div>`).join('')}</section>`).join('')}</div>
+    <div class="half">${MAIN.map(t => `<section class="card sechead" style="--c:${TYPES[t].c}"><div class="head"><h2>หมวดหมู่${TYPES[t].name}</h2><button class="btn sm" data-act="newCat" data-id="${t}">+ เพิ่ม</button></div>${D.categories.filter(c => c.type === t).map(c => `<div class="catrow"><span>${esc(c.name)}</span><button class="icon" data-act="editCat" data-id="${c.id}" aria-label="แก้ชื่อ ${esc(c.name)}">✎</button><button class="icon" data-act="delCat" data-id="${c.id}" aria-label="ลบ ${esc(c.name)}">×</button></div>`).join('')}</section>`).join('')}</div>
     <div class="g3" style="align-items:start">
     <section class="card"><h2 style="margin-bottom:12px">Telegram</h2><form id="tg">
       <label class="f">Bot Token<input name="token" type="password" autocomplete="off" placeholder="${s.hasToken ? 'บันทึกไว้แล้ว เว้นว่างถ้าไม่เปลี่ยน' : 'จาก @BotFather'}"></label>
@@ -843,11 +839,11 @@ function txForm(t = {}) {
     if (f.category && t.id && f.type === t.type && !cats.includes(f.category)) cats.push(f.category);
     const A = ['asset', 'debt', 'invest'];
     modal(t.id ? 'แก้ไขรายการ' : 'จดรายการ', `<form>
-      <div class="seg">${['expense', 'income', 'saving', 'transfer'].map(k => `<button type="button" data-type="${k}" style="--c:${TYPES[k].c === 'var(--income)' ? '#2b8335' : TYPES[k].c}" aria-pressed="${k === f.type}">${TYPES[k].name}</button>`).join('')}</div>
+      <div class="seg">${['expense', 'income', 'transfer'].map(k => `<button type="button" data-type="${k}" style="--c:${TYPES[k].c === 'var(--income)' ? '#2b8335' : TYPES[k].c}" aria-pressed="${k === f.type}">${TYPES[k].name}</button>`).join('')}</div>
       <label class="f">จำนวนเงิน (บาท)<input class="amount num" name="amount" inputmode="decimal" autocomplete="off" required value="${f.amount}" placeholder="0"></label>
       ${f.type === 'transfer' ? '<p class="small muted">โอนระหว่างบัญชี ไม่นับเป็นรายรับหรือรายจ่าย ถ้าจ่ายหนี้ ให้กดที่บัญชีหนี้แล้วเลือก "จ่ายหนี้"</p>' : `<div><p class="small muted" style="margin-bottom:6px">หมวดหมู่</p><div class="chips">${cats.map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${c === f.category}">${esc(c)}</button>`).join('')}</div></div>`}
-      <div class="row">${f.type !== 'income' ? `<label class="f">${f.type === 'expense' ? 'จ่ายจาก' : 'จากบัญชี'}<select name="from" required>${accountOptions(f.type === 'saving' ? ['asset', 'invest'] : A, f.from, usage('from', same))}</select></label>` : ''}
-      ${f.type !== 'expense' ? `<label class="f">${f.type === 'income' ? 'รับเข้า' : 'ไปบัญชี'}<select name="to" required>${accountOptions(f.type === 'saving' ? ['asset', 'invest'] : A, f.to, usage('to', same))}</select></label>` : ''}
+      <div class="row">${f.type !== 'income' ? `<label class="f">${f.type === 'expense' ? 'จ่ายจาก' : 'จากบัญชี'}<select name="from" required>${accountOptions(A, f.from, usage('from', same))}</select></label>` : ''}
+      ${f.type !== 'expense' ? `<label class="f">${f.type === 'income' ? 'รับเข้า' : 'ไปบัญชี'}<select name="to" required>${accountOptions(A, f.to, usage('to', same))}</select></label>` : ''}
       ${dateField(f.date)}</div>
       <label class="f">รายละเอียด (ไม่บังคับ)<input name="note" maxlength="200" autocomplete="off" value="${esc(f.note)}"></label>
       ${footer('บันทึก', t.id ? `<button type="button" class="btn bad" data-act="delTx" data-id="${t.id}">ลบ</button>` : '<button class="btn" value="again">บันทึกแล้วจดต่อ</button>')}</form>`);
@@ -963,7 +959,7 @@ const ACT = {
   month: by => { month = shiftMonth(month, +by); render(); }, day: d => { filter = { month: d, type: '', account: '', q: '' }; goTo('txs'); }, monthAdjust: () => { filter = { month, type: 'adjust', account: '', q: '' }; goTo('txs'); }, monthTxs: () => { filter = { month, type: '', account: '', q: '' }; goTo('txs'); },
   account: accountMenu, pay: payForm, bill: billForm, grabCats: grabForm, buffer: bufferForm,
   markPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, paid: true }); dlg.close(); }), unmarkPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, undo: true }); dlg.close(); }), draw: drawForm, balance: balanceForm,
-  spend: id => txForm({ type: 'expense', from: id }), fund: id => txForm({ type: 'saving', to: id }), withdraw: id => txForm({ type: 'transfer', from: id, to: mainAccount() }),
+  spend: id => txForm({ type: 'expense', from: id }), fund: id => txForm({ type: 'transfer', to: id }), withdraw: id => txForm({ type: 'transfer', from: id, to: mainAccount() }),
   accTxs: id => { filter = { month: '', type: '', account: id, q: '' }; goTo('txs'); },
   newAccount: id => accountForm(id), editAccount: id => accountForm(acc(id).groupId, acc(id)),
   delAccount: id => { const a = acc(id); confirmBox(`ลบ "${a.name}"?`, a.used ? `บัญชีนี้มีรายการแล้ว จึงจะถูกปิดและซ่อน ประวัติยังอยู่ ยอด ฿${n2(a.balance)} จะไม่นับในยอดรวม และเปิดใหม่ได้ในหน้าตั้งค่า` : 'บัญชีนี้ยังไม่มีรายการ จะถูกลบถาวร', a.used ? 'ปิดบัญชี' : 'ลบ', () => change('deleteAccount', id)); },
@@ -1014,8 +1010,8 @@ boot();
   add.textContent = '+'; add.setAttribute('aria-label', 'จดรายการ');
   add.insertAdjacentHTML('beforebegin', top.map(([id, name, d]) => `<button class="top" data-act="go" data-id="${id}" aria-label="${name}">${svg(d)}</button>`).join(''));
 
-  const QUICK = [['expense', 'จ่าย', 'M12 5v14M6 13l6 6 6-6'], ['income', 'รับ', 'M12 19V5M6 11l6-6 6 6'], ['saving', 'ออม', 'M4 19h16M7 15l4-5 3 3 5-7'], ['transfer', 'โอน', 'M4 8h15l-4-4M20 16H5l4 4']];
-  const INK = { expense: ['var(--flow-soft)', 'var(--flow-ink)'], income: ['var(--income-soft)', 'var(--income-ink)'], saving: ['var(--saving-soft)', 'var(--saving-ink)'], transfer: ['#eceff3', '#5b6676'] };
+  const QUICK = [['expense', 'จ่าย', 'M12 5v14M6 13l6 6 6-6'], ['income', 'รับ', 'M12 19V5M6 11l6-6 6 6'], ['transfer', 'โอน', 'M4 8h15l-4-4M20 16H5l4 4']];
+  const INK = { expense: ['var(--flow-soft)', 'var(--flow-ink)'], income: ['var(--income-soft)', 'var(--income-ink)'], transfer: ['#eceff3', '#5b6676'] };
   ACT.quick = type => txForm({ type });
 
   const fullHome = VIEWS.home;
