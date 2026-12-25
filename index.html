@@ -343,7 +343,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.25'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.26'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -921,17 +921,22 @@ function accountMenu(id) {
 function accountForm(groupId, a) {
   const g = D.groups.find(x => x.id === groupId) || { section: a.section }, debt = g.section === 'debt', v = a || {};
   const num = (name, label, val, hint = '') => `<label class="f">${label}<input name="${name}" inputmode="decimal" autocomplete="off" value="${val || ''}" placeholder="${hint}"></label>`;
-  modal(a ? 'แก้ไขบัญชี' : `เพิ่มบัญชีใน ${g.name}`, `<form><label class="f">ชื่อบัญชี<input name="name" required maxlength="60" value="${esc(v.name || '')}" autocomplete="off" placeholder="${debt ? 'เช่น KBank Visa' : g.section === 'invest' ? 'เช่น พอร์ต CXM 1' : 'เช่น SCB ออมทรัพย์'}"></label>
+  const start = num('opening', debt ? 'ยอดหนี้เริ่มต้น (บาท)' : 'ยอดเริ่มต้น (บาท)', v.opening, '0');
+  modal(a ? 'แก้ไขบัญชี' : `เพิ่มบัญชีใน ${g.name}`, `<form>${a ? `<p class="muted">${debt ? 'หนี้ตอนนี้' : 'ยอดตอนนี้'}</p><p class="num" id="nowbal" style="font-size:28px;font-weight:700;margin-bottom:12px"></p>` : ''}<label class="f">ชื่อบัญชี<input name="name" required maxlength="60" value="${esc(v.name || '')}" autocomplete="off" placeholder="${debt ? 'เช่น KBank Visa' : g.section === 'invest' ? 'เช่น พอร์ต CXM 1' : 'เช่น SCB ออมทรัพย์'}"></label>
     <label class="f">หมวด<select name="groupId">${D.groups.filter(x => x.section === g.section).map(x => `<option value="${x.id}" ${x.id === groupId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-    ${num('opening', debt ? 'ยอดหนี้เริ่มต้น (บาท)' : 'ยอดเริ่มต้น (บาท)', v.opening, '0')}${a ? '<p class="small muted">ยอดเริ่มต้นคือยอดก่อนจดรายการแรก ถ้าอยากให้ระบบคำนวณให้ ใช้ปุ่ม "ตั้งยอดเริ่มต้น"</p>' : ''}
-    ${debt ? `<div class="row">${num('limit', 'วงเงิน (ถ้ามี)', v.limit)}${num('minPay', 'ค่างวด/ขั้นต่ำต่อเดือน', v.minPay)}${num('dueDay', 'ครบกำหนดทุกวันที่', v.dueDay, '1-31')}${num('statementDay', 'ตัดรอบทุกวันที่ (บัตร)', v.statementDay, '1-31')}${num('rate', 'ดอกเบี้ย % ต่อปี', v.rate)}<div class="f"><span class="small muted">วงเงินคงเหลือ</span><div id="left" style="padding:8px 0;font-size:18px"></div></div></div>` : ''}${footer('บันทึก')}</form>`);
-  if (debt) {
-    // ใช้ไป = หนี้เริ่มต้นในช่อง + รายการที่จดไว้แล้วของบัญชีนี้
-    const form = $('form', dlg), moved = a ? a.balance - a.opening : 0;
-    const show = () => { const limit = parseNum(form.elements.limit.value), left = limit - (parseNum(form.elements.opening.value) || 0) - moved; $('#left', form).innerHTML = limit > 0 && Number.isFinite(left) ? leftText(left) : '<span class="muted small">ใส่วงเงินก่อน</span>'; };
-    form.addEventListener('input', show); show();
-  }
-  onSubmit($('form', dlg), async f => { ['opening', 'limit', 'minPay', 'dueDay', 'statementDay', 'rate'].forEach(k => { if (k in f) f[k] = parseNum(f[k]); if (Number.isNaN(f[k])) throw new Error('กรุณาใส่ตัวเลขให้ถูกต้อง'); }); await change('saveAccount', { ...f, id: a?.id }); dlg.close(); });
+    ${a ? '' : start}
+    ${debt ? `<div class="row">${num('limit', 'วงเงิน (ถ้ามี)', v.limit)}${num('minPay', 'ค่างวด/ขั้นต่ำต่อเดือน', v.minPay)}${num('dueDay', 'ครบกำหนดทุกวันที่', v.dueDay, '1-31')}${num('statementDay', 'ตัดรอบทุกวันที่ (บัตร)', v.statementDay, '1-31')}${num('rate', 'ดอกเบี้ย % ต่อปี', v.rate)}<div class="f"><span class="small muted">วงเงินคงเหลือ</span><div id="left" style="padding:8px 0;font-size:18px"></div></div></div>` : ''}${a ? `<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px">${start}<p class="small muted">ยอดก่อนจดรายการแรก ไม่เปลี่ยนตามการรับจ่าย <b>ปกติไม่ต้องแก้</b></p></div>` : ''}${footer('บันทึก')}</form>`);
+  // ยอดตอนนี้ = ยอดเริ่มต้นในช่อง + รายการที่จดไว้แล้วของบัญชีนี้
+  const form = $('form', dlg), moved = a ? a.balance - a.opening : 0;
+  const show = () => {
+    const now = Math.round(((parseNum(form.elements.opening.value) || 0) + moved) * 100) / 100;
+    if (a) $('#nowbal', form).textContent = n2(now);
+    if (!debt) return;
+    const limit = parseNum(form.elements.limit.value), left = limit - now;
+    $('#left', form).innerHTML = limit > 0 && Number.isFinite(left) ? leftText(left) : '<span class="muted small">ใส่วงเงินก่อน</span>';
+  };
+  form.addEventListener('input', show); show();
+  onSubmit(form, async f => { ['opening', 'limit', 'minPay', 'dueDay', 'statementDay', 'rate'].forEach(k => { if (k in f) f[k] = parseNum(f[k]); if (Number.isNaN(f[k])) throw new Error('กรุณาใส่ตัวเลขให้ถูกต้อง'); }); await change('saveAccount', { ...f, id: a?.id }); dlg.close(); });
 }
 function nameForm(title, value, extra, save) {
   modal(title, `<form><label class="f">ชื่อ<input name="name" required maxlength="40" value="${esc(value)}" autocomplete="off"></label>${footer('บันทึก', extra)}</form>`);
