@@ -130,7 +130,7 @@ header { position: sticky; top: 0; z-index: 20; background: var(--card); border-
 .bar { max-width: 1240px; margin: auto; padding: 0 16px; height: 58px; display: flex; align-items: center; gap: 20px; }
 .brand { font-weight: 700; font-size: 18px; color: var(--brand); white-space: nowrap; }
 #ver { font-size: 12px; font-weight: 500; color: var(--ink2); margin-left: 2px; }
-#newver { background: var(--flow-soft); color: #5c4100; text-align: center; padding: 8px 12px; font-size: 14px; }
+#newver { display: block; width: 100%; border: 0; background: var(--flow-soft); color: #5c4100; text-align: center; padding: 12px; font-weight: 600; }
 nav { display: flex; gap: 4px; flex: 1; }
 nav button { border: 0; background: none; padding: 8px 12px; border-radius: 8px; color: var(--ink2); font-weight: 500; white-space: nowrap; }
 nav button:hover { background: var(--page); }
@@ -329,7 +329,7 @@ svg text { font-size: 13px; }
     <nav id="nav" aria-label="เมนูหลัก"></nav>
     <button class="btn main" id="add" data-act="newTx">+ จดรายการ</button>
   </div></header>
-  <div id="newver" role="status" hidden></div>
+  <button id="newver" data-act="update" hidden></button>
   <main id="view"></main>
 </div>
 <dialog id="dlg"></dialog>
@@ -338,7 +338,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.11'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.12'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -711,7 +711,7 @@ const VIEWS = { home: homeView, month: monthView, txs: txsView, accounts: accoun
 function render() {
   $('#ver').textContent = 'v' + VERSION;
   $('#newver').hidden = D.version === VERSION;
-  $('#newver').textContent = `มีเวอร์ชันใหม่ v${D.version} กรุณารีเฟรชหน้าเว็บ`;
+  $('#newver').textContent = `มีเวอร์ชันใหม่ v${D.version} แตะเพื่ออัปเดต`;
   $('#tip').hidden = true;
   $('#nav').innerHTML = PAGES.map(([id, name, icon]) => `<button data-act="go" data-id="${id}" ${id === page ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>${name}</button>`).join('');
   $('#view').innerHTML = VIEWS[page]();
@@ -845,7 +845,8 @@ function nameForm(title, value, extra, save) {
 const goTo = p => { page = p; shown = 100; if (dlg.open) dlg.close(); render(); scrollTo(0, 0); };
 const attempt = async (el, fn) => { el.disabled = true; try { await fn(); } catch (e) { toast(e.message); } finally { el.disabled = false; } };
 const ACT = {
-  go: goTo, close: () => dlg.close(), 
+  go: goTo, close: () => dlg.close(),
+  update: () => window.open(D.settings.webUrl, '_top'), // หน้าเว็บอยู่ในกรอบของ Google รีโหลดตัวเองไม่ได้ ต้องเปิดลิงก์ใหม่ทั้งหน้า
   newTx: () => txForm(), editTx: id => { const t = D.txs.find(x => x.id === id); t.type === 'adjust' ? adjustMenu(t) : txForm(t); },
   opening: openingForm, toOpening: (id, el) => attempt(el, async () => { await change('adjustToOpening', id); dlg.close(); }),
   delTx: id => { const t = D.txs.find(x => x.id === id); confirmBox('ลบรายการนี้?', `${t.category || TYPES[t.type].name} ฿${n2(t.amount)} วันที่ ${dateText(t.date)} ${t.note} ยอดบัญชีจะคำนวณใหม่`, 'ลบ', () => change('deleteTx', id)); },
@@ -919,6 +920,18 @@ boot();
   VIEWS.settings = () => webSettings() + '<p style="margin-top:16px"><button class="btn bad" style="width:100%" data-act="logout">ออกจากระบบเครื่องนี้</button></p>';
   ACT.logout = (_, el) => attempt(el, SKW.logout);
 
+  // แตะแถบเหลืองแล้วโหลดตัวใหม่ ถ้า GitHub ยังส่งตัวเก่ามา ให้บอกว่ารอ ไม่ใช่ดูเหมือนปุ่มเสีย
+  ACT.update = () => { sessionStorage.setItem('skw_tried', D.version); location.reload(); };
+  // กลับมาเปิดแอปที่ค้างไว้นาน: ดึงข้อมูลใหม่ และรู้ว่ามีเวอร์ชันใหม่ (ไม่ทำขณะกรอกฟอร์ม)
+  let left = 0;
+  const typing = () => dlg.open || ['INPUT', 'SELECT'].includes(document.activeElement?.tagName);
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden) { left = Date.now(); return; }
+    if (!D || !left || Date.now() - left < 6e5 || typing()) return;
+    const before = D;
+    try { const fresh = await api('getData'); if (D === before && !typing()) { D = fresh; render(); } } catch (e) { /* เน็ตหลุด: ใช้ข้อมูลเดิมไปก่อน */ }
+  });
+
   navigator.serviceWorker?.register('sw.js').catch(e => console.warn('ใช้แบบออฟไลน์ไม่ได้', e));
 
   // ปุ่มย้อนกลับของ Android กลับไปหน้าก่อน แทนที่จะปิดแอป
@@ -928,6 +941,7 @@ boot();
   const base = render;
   render = () => {
     base();
+    if (D.version !== VERSION && sessionStorage.getItem('skw_tried') === D.version) $('#newver').textContent = `v${D.version} กำลังทยอยส่งมา อีกไม่กี่นาทีแตะอีกครั้ง`;
     document.querySelectorAll('.top').forEach(b => b.dataset.id === page ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
     if (page !== last) { last = page; history.pushState({ page }, '', '#' + page); }
   };
