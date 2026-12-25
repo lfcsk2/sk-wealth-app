@@ -341,7 +341,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.18'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.19'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -797,7 +797,8 @@ function billForm(id) {
   if (!a.due) return payForm(id);
   modal(a.name, `<p class="muted">ครบกำหนด ${dateText(a.due)} · ${daysText(a.daysLeft)}</p><p class="muted">ยอดค้าง ฿${n2(a.balance)}${a.paid ? ` · รอบนี้จ่ายแล้ว ฿${n2(a.paid)}` : ''}</p>
     <form style="margin-top:12px"><label class="f">ยอดบิล/ขั้นต่ำรอบนี้ (บาท)<input class="amount num" name="amount" inputmode="decimal" autocomplete="off" value="${a.bill || ''}" placeholder="${a.minPay ? 'ปกติ ' + n0(a.minPay) : a.lastPaid ? 'เดือนก่อน ' + n0(a.lastPaid) : 'ดูจากใบแจ้งยอด'}"></label>
-    <p class="small muted">ใช้เฉพาะรอบนี้ รอบหน้าจะว่างให้ใส่ใหม่</p><p class="err" role="alert"></p><div class="actions"><button type="button" class="btn" data-act="pay" data-id="${id}">จดการจ่าย</button><button class="btn main">บันทึกยอดบิล</button></div></form>`);
+    <p class="small muted">ใช้เฉพาะรอบนี้ รอบหน้าจะว่างให้ใส่ใหม่</p><p class="err" role="alert"></p><div class="actions"><button type="button" class="btn" data-act="pay" data-id="${id}">จดการจ่าย</button><button class="btn main">บันทึกยอดบิล</button></div></form>
+    <div style="border-top:1px solid var(--line);margin-top:16px;padding-top:14px">${a.markDue ? `<button class="btn bad" style="width:100%" data-act="unmarkPaid" data-id="${id}">ยกเลิก "จ่ายไปแล้ว"</button>` : `<button class="btn" style="width:100%" data-act="markPaid" data-id="${id}">✓ จ่ายไปแล้ว (ไม่ตัดเงิน)</button><p class="small muted" style="margin-top:6px">ใช้เมื่อยอดหนี้และยอดเงินในแอปตรงอยู่แล้ว ใช้เฉพาะรอบนี้</p>`}</div>`);
   onSubmit($('form', dlg), async v => { await change('setBill', { id, amount: parseNum(v.amount) }); dlg.close(); });
 }
 function payForm(id) {
@@ -878,7 +879,8 @@ const ACT = {
   more: () => { shown += 200; $('#txlist').innerHTML = txList(); },
   debtTab: id => { debtTab = id; render(); },
   month: by => { month = shiftMonth(month, +by); render(); }, day: d => { filter = { month: d, type: '', account: '', q: '' }; goTo('txs'); }, monthAdjust: () => { filter = { month, type: 'adjust', account: '', q: '' }; goTo('txs'); }, monthTxs: () => { filter = { month, type: '', account: '', q: '' }; goTo('txs'); },
-  account: accountMenu, pay: payForm, bill: billForm, draw: drawForm, balance: balanceForm,
+  account: accountMenu, pay: payForm, bill: billForm,
+  markPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, paid: true }); dlg.close(); }), unmarkPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, undo: true }); dlg.close(); }), draw: drawForm, balance: balanceForm,
   spend: id => txForm({ type: 'expense', from: id }), fund: id => txForm({ type: 'saving', to: id }), withdraw: id => txForm({ type: 'transfer', from: id, to: mainAccount() }),
   accTxs: id => { filter = { month: '', type: '', account: id, q: '' }; goTo('txs'); },
   newAccount: id => accountForm(id), editAccount: id => accountForm(acc(id).groupId, acc(id)),
