@@ -215,9 +215,11 @@ table.heat tr.sum td { font-weight: 600; }
 .item .e { text-align: right; } .item .e small { display: block; font-size: 13px; color: var(--ink2); }
 .tag { width: 5px; align-self: stretch; border-radius: 3px; background: var(--c); }
 .day { font-size: 13px; font-weight: 600; color: var(--ink2); padding: 14px 6px 4px; }
-.group { padding: 10px 0 4px; }
-.group + .group { border-top: 1px solid var(--line); }
-.group .gh { display: flex; align-items: center; gap: 4px; }
+.group { --g: #9aa3b0; margin-top: 12px; border-radius: 12px; overflow: hidden; background: var(--page); background: color-mix(in srgb, var(--g) 8%, #fff); border: 1px solid color-mix(in srgb, var(--g) 30%, #fff); }
+.group .gh { display: flex; align-items: center; gap: 4px; padding: 6px 12px; min-height: 48px; background: color-mix(in srgb, var(--g) 20%, #fff); }
+.group .gh { gap: 2px; } .group .gh .dot { margin-right: 6px; flex: none; } .group .gh .icon { color: var(--ink); min-width: 34px; width: 34px; padding: 0; } .group .gh b { font-size: 17px; margin-left: 6px; }
+.group .item { padding-left: 14px; padding-right: 12px; border-color: color-mix(in srgb, var(--g) 22%, #fff); } .group .item:hover { background: color-mix(in srgb, var(--g) 14%, #fff); }
+.group .zero, .group .zero > summary { border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0; margin: 0; } .group .zero > summary { padding: 12px 14px; font-size: 14px; font-weight: 400; color: var(--ink2); cursor: pointer; overflow-wrap: anywhere; }
 .group .gh h3 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .sechead { border-top: 4px solid var(--c); }
 .meter { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 4px; }
@@ -341,7 +343,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.24'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.25'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -525,8 +527,7 @@ function heroCard() {
     <dl>${stat('สินทรัพย์', total('asset'))}${stat('การลงทุน', total('invest'))}${stat('รายรับเดือนนี้', month('income'))}${stat('เงินออมเดือนนี้', month('saving'))}</dl></section>`;
 }
 function shareCard() {
-  // สีผูกกับหมวด ไม่ใช่อันดับ หมวดที่ยอดเปลี่ยนจึงไม่เปลี่ยนสี
-  const all = D.groups.filter(g => g.section !== 'debt').map((g, i) => ({ name: g.name, c: SLICES[i] || '#9aa3b0', v: open().filter(a => a.groupId === g.id).reduce((n, a) => n + a.balance, 0) }));
+  const all = D.groups.filter(g => g.section !== 'debt').map(g => ({ name: g.name, c: groupColor(g), v: open().filter(a => a.groupId === g.id).reduce((n, a) => n + a.balance, 0) }));
   const items = all.filter(i => i.v > 0), sum = items.reduce((n, i) => n + i.v, 0);
   return `<section class="card"><h2>สัดส่วนเงินแต่ละกลุ่ม</h2>${items.length ? donut(items, 'สัดส่วนของเงินแต่ละหมวด') + `<table class="cats"><tbody>${[...items].sort((a, b) => b.v - a.v).map(i => `<tr><td><i class="dot" style="--c:${i.c}"></i>${esc(i.name)}</td><td class="r num">${n2(i.v)}</td><td class="r num muted">${(i.v / sum * 100).toFixed(1)}%</td></tr>`).join('')}</tbody></table>` : '<p class="empty">ยังไม่มียอดเงิน</p>'}</section>`;
 }
@@ -748,13 +749,21 @@ function accountRow(a) {
   } else if (a.gain && a.section === 'invest') info.push(`กำไร/ขาดทุนสะสม ${a.gain > 0 ? '+' : '−'}${n2(Math.abs(a.gain))}`);
   return `<button class="item" data-act="account" data-id="${a.id}"><span class="m">${esc(a.name)}${info.length ? `<small>${info.join(' · ')}</small>` : ''}</span><span class="e num"><b>${n2(a.balance)}</b></span></button>`;
 }
+/** สีผูกกับหมวด ไม่ใช่อันดับ หมวดที่ยอดเปลี่ยนจึงไม่เปลี่ยนสี และตรงกับกราฟวงกลมหน้าแรก */
+const groupColor = g => SLICES[D.groups.filter(x => (x.section === 'debt') === (g.section === 'debt')).findIndex(x => x.id === g.id)] || '#9aa3b0';
+/** บัญชียอด 0 ตั้งแต่ 2 บัญชีขึ้นไป พับไว้บรรทัดเดียว แตะเพื่อเปิด */
+function accountRows(list) {
+  const zero = list.filter(a => !a.balance), fold = zero.length > 1;
+  const rows = (fold ? list.filter(a => a.balance) : list).map(accountRow).join('');
+  return rows + (fold ? `<details class="zero"><summary>ยอด 0 · ${zero.map(a => esc(a.name)).join(', ')}</summary>${zero.map(accountRow).join('')}</details>` : '');
+}
 function sectionCard(s) {
     const info = SECTIONS[s], list = open(s).sort((a, b) => b.balance - a.balance), sumOf = g => list.reduce((n, a) => a.groupId === g.id ? n + a.balance : n, 0), used = g => list.some(a => a.groupId === g.id),
       groups = D.groups.filter(g => g.section === s).sort((x, y) => used(y) - used(x) || sumOf(y) - sumOf(x)), lost = list.filter(a => !groups.some(g => g.id === a.groupId));
     return `<section class="card sechead" style="--c:${info.c}"><div class="head" style="margin-bottom:4px"><h2>${info.name}</h2><b class="num" style="font-size:18px">${n2(total(s))}</b></div>
-      ${groups.map(g => { const inside = list.filter(a => a.groupId === g.id); return `<div class="group"><div class="gh"><h3>${esc(g.name)}</h3><span class="num small muted">${inside.length > 1 ? n2(inside.reduce((n, a) => n + a.balance, 0)) : ''}</span><button class="icon" data-act="editGroup" data-id="${g.id}" aria-label="แก้ไขหมวด ${esc(g.name)}">⋯</button><button class="icon" data-act="newAccount" data-id="${g.id}" aria-label="เพิ่มบัญชีใน ${esc(g.name)}">+</button></div>${inside.map(accountRow).join('') || `<button class="link small" data-act="newAccount" data-id="${g.id}" style="margin-bottom:8px">เพิ่มบัญชี</button>`}</div>`; }).join('')}
-      ${lost.length ? `<div class="group"><h3>ไม่มีหมวด</h3>${lost.map(accountRow).join('')}</div>` : ''}
-      <div class="group"><button class="btn sm" data-act="newGroup" data-id="${s}">+ เพิ่มหมวด</button></div></section>`;
+      ${groups.map(g => { const inside = list.filter(a => a.groupId === g.id); return `<div class="group" style="--g:${groupColor(g)}"><div class="gh"><i class="dot" style="--c:var(--g)"></i><h3>${esc(g.name)}</h3><button class="icon" data-act="editGroup" data-id="${g.id}" aria-label="แก้ไขหมวด ${esc(g.name)}">⋯</button><button class="icon" data-act="newAccount" data-id="${g.id}" aria-label="เพิ่มบัญชีใน ${esc(g.name)}">+</button>${inside.length ? `<b class="num">${n2(sumOf(g))}</b>` : ''}</div>${accountRows(inside)}</div>`; }).join('')}
+      ${lost.length ? `<div class="group"><div class="gh"><h3>ไม่มีหมวด</h3></div>${accountRows(lost)}</div>` : ''}
+      <button class="btn sm" style="margin-top:12px" data-act="newGroup" data-id="${s}">+ เพิ่มหมวด</button></section>`;
 }
 function accountsView() {
   return `<div class="stack"><h2 style="font-size:19px">สินทรัพย์และการลงทุน</h2>${worthCard()}<div class="half">${sectionCard('asset')}${sectionCard('invest')}</div></div>`;
