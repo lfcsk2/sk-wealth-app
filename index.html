@@ -341,7 +341,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.19'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.20'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -577,7 +577,7 @@ function debtBoard(all, owed) {
     empty = 'ไม่มีหนี้ค้าง';
   }
   return `<section class="card"><div class="seg" style="--c:var(--brand);grid-template-columns:repeat(3,1fr)">${DEBT_TABS.map(([id, name]) => `<button data-act="debtTab" data-id="${id}" aria-pressed="${id === debtTab}">${name}</button>`).join('')}</div>
-    ${rows.length ? `<div class="dsum"><p class="muted">${title}</p><p class="num big">${n0(big)}</p><p class="small muted">${note}</p></div><div class="list">${rows.join('')}</div>` : `<p class="empty">${empty}</p>`}</section>`;
+    ${rows.length ? `<div class="dsum"><p class="muted">${title}</p><p class="num big">${n0(big)}</p><p class="small muted">${note}</p>${debtTab === 'due' ? planText() : ''}</div><div class="list">${rows.join('')}</div>` : `<p class="empty">${empty}</p>`}</section>`;
 }
 const daysText = n => n < 0 ? `<b class="expense">เลยกำหนด ${-n} วัน</b>` : n === 0 ? 'วันนี้' : n === 1 ? 'พรุ่งนี้' : `อีก ${n} วัน`;
 /** วงเงินคงเหลือ = วงเงินที่ได้ − วงเงินที่ใช้ไป (ยอดหนี้ปัจจุบัน) */
@@ -634,6 +634,44 @@ function unexplainedCard(list) {
     ? `<p>เงินหาย <b class="num expense">฿${n2(u.lost)}</b> · เงินเกิน <b class="num">฿${n2(u.extra)}</b></p><p class="small muted">จากการปรับยอด ${u.count} ครั้ง ไม่รวมพอร์ตลงทุน${u.lost ? ' เงินหายอาจเป็นรายจ่ายที่ลืมจด' : ''}</p>`
     : '<p class="muted">ไม่มี เดือนนี้ไม่ได้ปรับยอด</p>'}</section>`;
 }
+/** รายได้จริงของ Grab = รายรับหมวด Grab − หมวดต้นทุนที่เลือกไว้ คิดจากรายการที่จดอยู่แล้ว */
+function grabStats(list) {
+  const has = (t, type, cats) => t.type === type && cats.some(c => c.name === t.category), days = {}, by = {};
+  list.forEach(t => {
+    const got = has(t, 'income', D.grab.income), cost = has(t, 'expense', D.grab.cost);
+    if (!got && !cost) return;
+    const d = days[t.date] = days[t.date] || { got: 0, cost: 0 };
+    d[got ? 'got' : 'cost'] += t.amount;
+    if (cost) by[t.category] = (by[t.category] || 0) + t.amount;
+  });
+  const rows = Object.entries(days).sort((a, b) => b[0].localeCompare(a[0])), sum = k => rows.reduce((n, r) => n + r[1][k], 0), work = rows.filter(r => r[1].got).length;
+  return { rows, by, got: sum('got'), cost: sum('cost'), work, avg: work ? (sum('got') - sum('cost')) / work : 0 };
+}
+const minus = v => (v < 0 ? '−' : '') + n2(Math.abs(v));
+function grabCard(list) {
+  const g = grabStats(list);
+  if (!g.got) return '';
+  return `<section class="card"><div class="head"><h2>รายได้จริงจาก Grab</h2><button class="btn sm" data-act="grabCats">เลือกหมวด</button></div>
+    <p class="num" style="font-size:30px;font-weight:700">${minus(g.got - g.cost)}</p><p class="muted">ขับ ${g.work} วัน · เฉลี่ยวันละ <b class="num">${minus(g.avg)}</b></p>
+    <table class="cats" style="margin-top:10px"><tbody><tr><td>รับจาก Grab</td><td class="r num">${n2(g.got)}</td></tr>${Object.entries(g.by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>หัก ${esc(k)}</td><td class="r num">−${n2(v)}</td></tr>`).join('')}</tbody></table>
+    <table class="cats" style="margin-top:14px"><thead><tr><th>วันที่</th><th class="r">รับ</th><th class="r">ต้นทุน</th><th class="r">เหลือ</th></tr></thead><tbody>${g.rows.map(([d, v]) => `<tr><td>${dateText(d).split(' ').slice(0, 2).join(' ')}</td><td class="r num">${n2(v.got)}</td><td class="r num">${n2(v.cost)}</td><td class="r num"><b>${minus(v.got - v.cost)}</b></td></tr>`).join('')}</tbody></table>
+    <p class="small muted" style="margin-top:10px">${g.cost ? '' : 'ยังไม่มีต้นทุนที่นับ กด "เลือกหมวด" เพื่อเลือกค่าชาร์จและทางด่วน · '}ยังไม่หักค่างวดรถ ประกัน และค่าสึกหรอ</p></section>`;
+}
+function grabForm() {
+  const chips = (type, on) => D.categories.filter(c => c.type === type).map(c => `<button type="button" class="chip" data-kind="${type}" data-cid="${c.id}" aria-pressed="${on.some(x => x.id === c.id)}">${esc(c.name)}</button>`).join('');
+  modal('หมวดของ Grab', `<form><p class="muted">รายรับที่มาจาก Grab</p><div class="chips">${chips('income', D.grab.income)}</div><p class="muted" style="margin-top:14px">ต้นทุนที่ให้หัก</p><div class="chips">${chips('expense', D.grab.cost)}</div>${footer('บันทึก')}</form>`);
+  const form = $('form', dlg), ids = type => [...form.querySelectorAll(`[data-kind=${type}][aria-pressed=true]`)].map(b => b.dataset.cid);
+  form.addEventListener('click', e => { const b = e.target.closest('[data-cid]'); if (b) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); });
+  onSubmit(form, async () => { await change('setGrabCats', { income: ids('income'), cost: ids('expense') }); dlg.close(); });
+}
+/** ใต้ยอดที่ต้องเตรียม: มีเงินพอไหม ถ้าไม่พอต้องหาวันละเท่าไร */
+function planText() {
+  const p = D.plan, since = new Date(new Date(D.today) - 30 * 864e5).toISOString().slice(0, 10), g = grabStats(D.txs.filter(t => t.date > since));
+  if (!p.need) return '';
+  return `<p style="margin-top:10px">มีเงินสดและธนาคาร <b class="num">${n0(p.have)}</b></p>${p.short
+    ? `<p>ต้องหาเพิ่ม <b class="num">${n0(p.short)}</b> · วันละ <b class="num">${n0(p.perDay)}</b></p>${g.work ? `<p class="small muted">Grab ได้จริงเฉลี่ยวันละ ${minus(Math.round(g.avg))}</p>` : ''}`
+    : '<p class="income"><b>✓ เงินพอจ่าย</b></p>'}`;
+}
 function monthView() {
   const list = D.txs.filter(t => t.date.startsWith(month)), sum = k => list.reduce((n, t) => t.type === k ? n + t.amount : n, 0);
   const v = { income: sum('income'), expense: sum('expense'), saving: sum('saving') }; const paid = list.reduce((n, t) => n + debtPaid(t), 0); v.flow = v.income - v.expense - v.saving - paid;
@@ -649,7 +687,7 @@ function monthView() {
       const parts = cats.slice(0, SLICES.length).map((c, i) => ({ name: c[0], v: c[1], c: color(i) })); if (rest) parts.push({ name: 'ที่เหลือรวมกัน', v: rest, c: '#9aa3b0' });
       return `<section class="card sechead" style="--c:${TYPES[t].c}"><h2>${TYPES[t].name}</h2>${donut(parts, 'สัดส่วน' + TYPES[t].name)}<table class="cats"><tbody>${cats.map((c, i) => `<tr><td><i class="dot" style="--c:${color(i)}"></i>${esc(c[0])}</td><td class="r num">${n2(c[1])}</td><td class="r num muted">${(c[1] / v[t] * 100).toFixed(0)}%</td></tr>`).join('')}</tbody></table></section>`;
     }).join('')}</div>
-    ${dayCard(list)}${unexplainedCard(list)}
+    ${grabCard(list)}${dayCard(list)}${unexplainedCard(list)}
     <div><button class="btn" data-act="monthTxs">ดูรายการของเดือนนี้</button></div></div>`;
 }
 const flowText = t => t.type === 'adjust' ? accName(t.to) : [accName(t.from), accName(t.to)].filter(Boolean).join(' → ');
@@ -879,7 +917,7 @@ const ACT = {
   more: () => { shown += 200; $('#txlist').innerHTML = txList(); },
   debtTab: id => { debtTab = id; render(); },
   month: by => { month = shiftMonth(month, +by); render(); }, day: d => { filter = { month: d, type: '', account: '', q: '' }; goTo('txs'); }, monthAdjust: () => { filter = { month, type: 'adjust', account: '', q: '' }; goTo('txs'); }, monthTxs: () => { filter = { month, type: '', account: '', q: '' }; goTo('txs'); },
-  account: accountMenu, pay: payForm, bill: billForm,
+  account: accountMenu, pay: payForm, bill: billForm, grabCats: grabForm,
   markPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, paid: true }); dlg.close(); }), unmarkPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, undo: true }); dlg.close(); }), draw: drawForm, balance: balanceForm,
   spend: id => txForm({ type: 'expense', from: id }), fund: id => txForm({ type: 'saving', to: id }), withdraw: id => txForm({ type: 'transfer', from: id, to: mainAccount() }),
   accTxs: id => { filter = { month: '', type: '', account: id, q: '' }; goTo('txs'); },
