@@ -341,7 +341,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.22'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.23'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -568,7 +568,8 @@ function debtBoard(all, owed) {
   } else if (debtTab === 'due') {
     const rest = a => Math.max(0, (a.need || 0) - (a.paid || 0)), key = a => !a.due ? 2000 : isPaid(a) ? 1000 + a.daysLeft : a.daysLeft, wait = owed.filter(a => a.due && !isPaid(a)), soon = wait.filter(a => a.daysLeft <= 10), miss = soon.filter(a => !a.need).length;
     title = 'ต้องเตรียมเงินภายใน 10 วัน'; big = sum(soon, rest); note = (miss ? `ยังไม่รวม ${miss} รายการที่ยังไม่ใส่ยอดบิล` : soon.length ? `ครบทั้ง ${soon.length} รายการ` : 'ไม่มีรายการครบกำหนด') + `<br>ทุกรายการรอบนี้ ${n0(sum(wait, rest))} บาท · แตะชื่อเพื่อใส่ยอดบิลหรือจดการจ่าย`;
-    const order = [...owed].sort((x, y) => key(x) - key(y)), ready = new Set();
+    // วันเดียวกันเอายอดน้อยขึ้นก่อน ยังไม่ใส่ยอดบิลไว้ท้ายของวันนั้น
+    const size = a => a.need ? rest(a) : 1e12, order = [...owed].sort((x, y) => key(x) - key(y) || size(x) - size(y)), ready = new Set();
     // ไล่จ่ายตามกำหนดก่อนหลัง เงินถึงรายการไหนเขียวถึงรายการนั้น เจอรายการที่ไม่พอหรือไม่รู้ยอดบิลให้หยุด
     let cash = D.plan.have;
     for (const a of order) { if (!a.due || isPaid(a) || !a.need || rest(a) > cash) break; cash -= rest(a); ready.add(a.id); }
