@@ -231,6 +231,7 @@ table.heat tr.sum td { font-weight: 600; }
 .dsum { padding: 20px 4px 12px; } .dsum .big { font-size: 34px; font-weight: 700; line-height: 1.25; }
 .drow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(76px, auto); gap: 14px; align-items: center; padding: 13px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; width: 100%; }
 .drow:last-child { border-bottom: 0; } .drow:hover { background: var(--page); }
+.drow.due { padding-left: 12px; padding-right: 12px; } .drow.soon { background: #fdeeb5; } .drow.done { background: #dcf2de; } .drow.late { background: #fbdada; } .drow.late .md, .drow.soon .md, .drow.done .md { color: var(--ink); }
 .drow .nm { font-weight: 500; overflow-wrap: anywhere; } .drow .vl { text-align: right; font-weight: 600; font-size: 16px; }
 .drow .md { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2); min-width: 0; flex-wrap: wrap; } .drow .meter { flex: 1; height: 8px; border-radius: 4px; margin: 0; min-width: 40px; } .drow .rt { width: 48px; }
 summary { cursor: pointer; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-weight: 500; } details[open] > summary { margin-bottom: 16px; }
@@ -320,7 +321,7 @@ dialog h2 { font-size: 21px !important; } dialog .actions .btn { flex: 1; }
 table { font-size: 16px; } .cats td { padding: 10px 4px; } table.heat { font-size: 15px; } table.heat th, table.heat td { padding: 10px; }
 svg text { font-size: 13px; }
 /* หนี้ 1 ก้อน: ชื่อกับยอดอยู่บรรทัดบน แถบยาวเต็มความกว้างอยู่บรรทัดล่าง */
-.drow { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; padding: 15px 2px; } .drow .nm { font-size: 18px; } .drow .vl { font-size: 20px; grid-column: 2; grid-row: 1; } .drow .md { grid-column: 1 / -1; } .drow .meter { height: 10px; border-radius: 5px; } .drow .rt { width: 56px; }
+.drow { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; padding: 15px 2px; } .drow.due { padding: 15px 12px; } .drow .nm { font-size: 18px; } .drow .vl { font-size: 20px; grid-column: 2; grid-row: 1; } .drow .md { grid-column: 1 / -1; } .drow .meter { height: 10px; border-radius: 5px; } .drow .rt { width: 56px; }
 </style></head>
 <body>
 <div id="busy" hidden></div>
@@ -340,7 +341,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.15'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.16'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -542,7 +543,9 @@ let debtOpen = false;
 document.addEventListener('toggle', e => { if (e.target.id === 'debtall') debtOpen = e.target.open; }, true);
 /** ดอกเบี้ยโดยประมาณต่อเดือน = หนี้ตอนนี้ × อัตราต่อปี ÷ 12 */
 const interest = a => Math.max(0, a.balance) * (a.rate || 0) / 100 / 12;
-const isPaid = a => a.minPay > 0 && a.paid >= a.minPay;
+const isPaid = a => a.settled || a.fresh;
+/** สีพื้นของหน้าต้องจ่าย: เลยกำหนด = แดง, เหลือ 3 วัน = เหลือง, เพิ่งจ่ายไม่เกิน 10 วัน = เขียว */
+const dueTone = a => !a.due ? '' : a.overdue ? 'late' : a.fresh ? 'done' : !a.settled && a.daysLeft <= 3 ? 'soon' : '';
 function debtsView() {
   const all = open('debt'), owed = all.filter(a => a.balance > 0);
   return `<div class="stack narrow"><h2 style="font-size:19px">หนี้สิน</h2>${all.length ? debtBoard(all, owed) : ''}
@@ -553,7 +556,7 @@ let debtTab = 'left';
 const DEBT_TABS = [['left', 'วงเงินเหลือ'], ['due', 'ต้องจ่าย'], ['int', 'ดอกเบี้ย']];
 function debtBoard(all, owed) {
   const sum = (list, f) => list.reduce((n, a) => n + f(a), 0);
-  const row = (a, mid, val, act = 'account') => `<button class="drow" data-act="${act}" data-id="${a.id}"><span class="nm">${esc(a.name)}</span><span class="md">${mid}</span><span class="vl num">${val}</span></button>`;
+  const row = (a, mid, val, act = 'account', tone = '') => `<button class="drow ${tone}" data-act="${act}" data-id="${a.id}"><span class="nm">${esc(a.name)}</span><span class="md">${mid}</span><span class="vl num">${val}</span></button>`;
   const bar = (pct, c) => `<span class="meter"><i style="--c:var(--${c});width:${pct > 0 ? Math.max(2, Math.min(100, pct)) : 0}%"></i></span>`;
   const none = text => `<span class="muted" style="font-weight:400">${text}</span>`;
   let title, big, note, rows, empty;
@@ -565,7 +568,7 @@ function debtBoard(all, owed) {
   } else if (debtTab === 'due') {
     const rest = a => Math.max(0, (a.minPay || 0) - (a.paid || 0)), key = a => !a.due ? 2000 : isPaid(a) ? 1000 + a.daysLeft : a.daysLeft, wait = owed.filter(a => a.due && !isPaid(a)), miss = wait.filter(a => !a.minPay).length;
     title = 'ขั้นต่ำที่ต้องจ่ายรอบนี้'; big = sum(wait, rest); note = 'บาท' + (miss ? ` · ยังไม่รวม ${miss} รายการที่ไม่ได้ใส่ค่างวด/ขั้นต่ำ` : '') + ' · แตะเพื่อจ่าย';
-    rows = [...owed].sort((x, y) => key(x) - key(y)).map(a => row(a, a.due ? `${daysText(a.daysLeft)} <span class="dt">(${dateText(a.due).split(' ').slice(0, 2).join(' ')})</span>` : 'ยังไม่ใส่วันครบกำหนด', isPaid(a) ? '<span class="income">✓ จ่ายแล้ว</span>' : a.minPay ? n0(rest(a)) : none('ยังไม่ใส่'), 'pay'));
+    rows = [...owed].sort((x, y) => key(x) - key(y)).map(a => row(a, a.due ? `${daysText(a.daysLeft)} <span class="dt">(${dateText(a.due).split(' ').slice(0, 2).join(' ')})</span>` : 'ยังไม่ใส่วันครบกำหนด', isPaid(a) ? '<span class="income">✓ จ่ายแล้ว</span>' : a.minPay ? n0(rest(a)) : none('ยังไม่ใส่'), 'pay', 'due ' + dueTone(a)));
     empty = 'ไม่มีหนี้ค้าง';
   } else {
     const list = [...owed].sort((x, y) => interest(y) - interest(x)), max = Math.max(1, ...list.map(interest)), miss = list.filter(a => !a.rate).length;
@@ -576,7 +579,7 @@ function debtBoard(all, owed) {
   return `<section class="card"><div class="seg" style="--c:var(--brand);grid-template-columns:repeat(3,1fr)">${DEBT_TABS.map(([id, name]) => `<button data-act="debtTab" data-id="${id}" aria-pressed="${id === debtTab}">${name}</button>`).join('')}</div>
     ${rows.length ? `<div class="dsum"><p class="muted">${title}</p><p class="num big">${n0(big)}</p><p class="small muted">${note}</p></div><div class="list">${rows.join('')}</div>` : `<p class="empty">${empty}</p>`}</section>`;
 }
-const daysText = n => n === 0 ? 'วันนี้' : n === 1 ? 'พรุ่งนี้' : `อีก ${n} วัน`;
+const daysText = n => n < 0 ? `<b class="expense">เลยกำหนด ${-n} วัน</b>` : n === 0 ? 'วันนี้' : n === 1 ? 'พรุ่งนี้' : `อีก ${n} วัน`;
 /** วงเงินคงเหลือ = วงเงินที่ได้ − วงเงินที่ใช้ไป (ยอดหนี้ปัจจุบัน) */
 const leftText = left => left >= 0 ? `<b class="num">${n2(left)}</b>` : `<b class="num expense">เกิน ${n2(-left)}</b>`;
 function homeView() {
