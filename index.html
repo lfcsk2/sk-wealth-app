@@ -341,7 +341,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.16'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.17'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -566,9 +566,9 @@ function debtBoard(all, owed) {
     rows = cards.map(a => { const pct = left(a) / a.limit * 100; return row(a, bar(pct, pct < 20 ? 'expense' : pct <= 50 ? 'flow' : 'income'), left(a) < 0 ? `<span class="expense">เกิน ${n0(-left(a))}</span>` : n0(left(a))); });
     empty = 'ยังไม่มีบัตรที่ใส่วงเงิน';
   } else if (debtTab === 'due') {
-    const rest = a => Math.max(0, (a.minPay || 0) - (a.paid || 0)), key = a => !a.due ? 2000 : isPaid(a) ? 1000 + a.daysLeft : a.daysLeft, wait = owed.filter(a => a.due && !isPaid(a)), miss = wait.filter(a => !a.minPay).length;
-    title = 'ขั้นต่ำที่ต้องจ่ายรอบนี้'; big = sum(wait, rest); note = 'บาท' + (miss ? ` · ยังไม่รวม ${miss} รายการที่ไม่ได้ใส่ค่างวด/ขั้นต่ำ` : '') + ' · แตะเพื่อจ่าย';
-    rows = [...owed].sort((x, y) => key(x) - key(y)).map(a => row(a, a.due ? `${daysText(a.daysLeft)} <span class="dt">(${dateText(a.due).split(' ').slice(0, 2).join(' ')})</span>` : 'ยังไม่ใส่วันครบกำหนด', isPaid(a) ? '<span class="income">✓ จ่ายแล้ว</span>' : a.minPay ? n0(rest(a)) : none('ยังไม่ใส่'), 'pay', 'due ' + dueTone(a)));
+    const rest = a => Math.max(0, (a.need || 0) - (a.paid || 0)), key = a => !a.due ? 2000 : isPaid(a) ? 1000 + a.daysLeft : a.daysLeft, wait = owed.filter(a => a.due && !isPaid(a)), soon = wait.filter(a => a.daysLeft <= 10), miss = soon.filter(a => !a.need).length;
+    title = 'ต้องเตรียมเงินภายใน 10 วัน'; big = sum(soon, rest); note = (miss ? `ยังไม่รวม ${miss} รายการที่ยังไม่ใส่ยอดบิล` : soon.length ? `ครบทั้ง ${soon.length} รายการ` : 'ไม่มีรายการครบกำหนด') + `<br>ทุกรายการรอบนี้ ${n0(sum(wait, rest))} บาท · แตะชื่อเพื่อใส่ยอดบิลหรือจดการจ่าย`;
+    rows = [...owed].sort((x, y) => key(x) - key(y)).map(a => row(a, a.due ? `${daysText(a.daysLeft)} <span class="dt">(${dateText(a.due).split(' ').slice(0, 2).join(' ')})</span>` : 'ยังไม่ใส่วันครบกำหนด', isPaid(a) ? '<span class="income">✓ จ่ายแล้ว</span>' : a.need ? n0(rest(a)) : none(a.lastPaid ? 'เดือนก่อน ' + n0(a.lastPaid) : 'ยังไม่ใส่'), 'bill', 'due ' + dueTone(a)));
     empty = 'ไม่มีหนี้ค้าง';
   } else {
     const list = [...owed].sort((x, y) => interest(y) - interest(x)), max = Math.max(1, ...list.map(interest)), miss = list.filter(a => !a.rate).length;
@@ -782,9 +782,17 @@ function txForm(t = {}) {
   };
   draw();
 }
+function billForm(id) {
+  const a = acc(id);
+  if (!a.due) return payForm(id);
+  modal(a.name, `<p class="muted">ครบกำหนด ${dateText(a.due)} · ${daysText(a.daysLeft)}</p><p class="muted">ยอดค้าง ฿${n2(a.balance)}${a.paid ? ` · รอบนี้จ่ายแล้ว ฿${n2(a.paid)}` : ''}</p>
+    <form style="margin-top:12px"><label class="f">ยอดบิล/ขั้นต่ำรอบนี้ (บาท)<input class="amount num" name="amount" inputmode="decimal" autocomplete="off" value="${a.bill || ''}" placeholder="${a.minPay ? 'ปกติ ' + n0(a.minPay) : a.lastPaid ? 'เดือนก่อน ' + n0(a.lastPaid) : 'ดูจากใบแจ้งยอด'}"></label>
+    <p class="small muted">ใช้เฉพาะรอบนี้ รอบหน้าจะว่างให้ใส่ใหม่</p><p class="err" role="alert"></p><div class="actions"><button type="button" class="btn" data-act="pay" data-id="${id}">จดการจ่าย</button><button class="btn main">บันทึกยอดบิล</button></div></form>`);
+  onSubmit($('form', dlg), async v => { await change('setBill', { id, amount: parseNum(v.amount) }); dlg.close(); });
+}
 function payForm(id) {
   const a = acc(id);
-  modal('จ่ายหนี้: ' + a.name, `<form><p class="muted">ยอดค้าง ฿${n2(a.balance)}</p><label class="f">จำนวนที่จ่าย (บาท)<input class="amount num" name="amount" inputmode="decimal" required autocomplete="off" value="${a.minPay || ''}"></label>
+  modal('จ่ายหนี้: ' + a.name, `<form><p class="muted">ยอดค้าง ฿${n2(a.balance)}</p><label class="f">จำนวนที่จ่าย (บาท)<input class="amount num" name="amount" inputmode="decimal" required autocomplete="off" value="${Math.max(0, (a.due ? a.need - a.paid : a.minPay) || 0) || ''}"></label>
     <label class="f">ในนี้เป็นดอกเบี้ย/ค่าธรรมเนียมเท่าไร (ไม่บังคับ)<input name="interest" inputmode="decimal" autocomplete="off" placeholder="0"></label><p class="small muted">ดอกเบี้ยจะนับเป็นรายจ่าย ส่วนที่เหลือไปลดยอดหนี้</p>
     <div class="row"><label class="f">จ่ายจาก<select name="from" required>${accountOptions(['asset'], mainAccount())}</select></label>${dateField()}</div><label class="f">รายละเอียด (ไม่บังคับ)<input name="note" maxlength="200"></label>${footer('บันทึกการจ่าย')}</form>`);
   onSubmit($('form', dlg), async v => { await change('payDebt', { ...v, to: id, amount: parseNum(v.amount), interest: parseNum(v.interest) }); dlg.close(); });
@@ -860,7 +868,7 @@ const ACT = {
   more: () => { shown += 200; $('#txlist').innerHTML = txList(); },
   debtTab: id => { debtTab = id; render(); },
   month: by => { month = shiftMonth(month, +by); render(); }, day: d => { filter = { month: d, type: '', account: '', q: '' }; goTo('txs'); }, monthAdjust: () => { filter = { month, type: 'adjust', account: '', q: '' }; goTo('txs'); }, monthTxs: () => { filter = { month, type: '', account: '', q: '' }; goTo('txs'); },
-  account: accountMenu, pay: payForm, draw: drawForm, balance: balanceForm,
+  account: accountMenu, pay: payForm, bill: billForm, draw: drawForm, balance: balanceForm,
   spend: id => txForm({ type: 'expense', from: id }), fund: id => txForm({ type: 'saving', to: id }), withdraw: id => txForm({ type: 'transfer', from: id, to: mainAccount() }),
   accTxs: id => { filter = { month: '', type: '', account: id, q: '' }; goTo('txs'); },
   newAccount: id => accountForm(id), editAccount: id => accountForm(acc(id).groupId, acc(id)),
