@@ -231,7 +231,7 @@ table.heat tr.sum td { font-weight: 600; }
 .dsum { padding: 20px 4px 12px; } .dsum .big { font-size: 34px; font-weight: 700; line-height: 1.25; }
 .drow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(76px, auto); gap: 14px; align-items: center; padding: 13px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; width: 100%; }
 .drow:last-child { border-bottom: 0; } .drow:hover { background: var(--page); }
-.drow.due { padding-left: 12px; padding-right: 12px; } .drow.soon { background: #fdeeb5; } .drow.done { background: #dcf2de; } .drow.near { box-shadow: inset 5px 0 #f0c419; } .drow.late { background: #fbdada; } .drow.late .md, .drow.soon .md, .drow.done .md { color: var(--ink); }
+.drow.due { padding-left: 12px; padding-right: 12px; } .drow.soon { background: #fdeeb5; } .drow.done { background: #dcf2de; } .drow.lend { background: #d9ebfb; } .drow.lend .md { color: var(--ink); } b.lend { color: #17568c; } .drow.near { box-shadow: inset 5px 0 #f0c419; } .drow.late { background: #fbdada; } .drow.late .md, .drow.soon .md, .drow.done .md { color: var(--ink); }
 .drow .nm { font-weight: 500; overflow-wrap: anywhere; } .drow .vl { text-align: right; font-weight: 600; font-size: 16px; }
 .drow .md { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2); min-width: 0; flex-wrap: wrap; } .drow .meter { flex: 1; height: 8px; border-radius: 4px; margin: 0; min-width: 40px; } .drow .rt { width: 48px; }
 summary { cursor: pointer; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-weight: 500; } details[open] > summary { margin-bottom: 16px; }
@@ -341,7 +341,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.23'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.24'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -545,7 +545,7 @@ document.addEventListener('toggle', e => { if (e.target.id === 'debtall') debtOp
 const interest = a => Math.max(0, a.balance) * (a.rate || 0) / 100 / 12;
 const isPaid = a => a.settled || a.fresh;
 /** สีพื้นของหน้าต้องจ่าย: เลยกำหนด = แดง, เหลือ 3 วัน = เหลือง, เพิ่งจ่ายไม่เกิน 10 วัน หรือเงินที่มีพอจ่าย = เขียว (พอจ่ายแต่ใกล้กำหนด มีขีดเหลืองข้างซ้าย) */
-const dueTone = (a, ready) => { const near = !a.settled && a.daysLeft <= 3; return !a.due ? '' : a.overdue ? 'late' : a.fresh ? 'done' : ready ? 'done' + (near ? ' near' : '') : near ? 'soon' : ''; };
+const dueTone = (a, ready, lend) => { const near = !a.settled && a.daysLeft <= 3; return !a.due ? '' : a.overdue ? 'late' : a.fresh ? 'done' : ready || lend ? (ready ? 'done' : 'lend') + (near ? ' near' : '') : near ? 'soon' : ''; };
 function debtsView() {
   const all = open('debt'), owed = all.filter(a => a.balance > 0);
   return `<div class="stack narrow"><h2 style="font-size:19px">หนี้สิน</h2>${all.length ? debtBoard(all, owed) : ''}
@@ -571,9 +571,19 @@ function debtBoard(all, owed) {
     // วันเดียวกันเอายอดน้อยขึ้นก่อน ยังไม่ใส่ยอดบิลไว้ท้ายของวันนั้น
     const size = a => a.need ? rest(a) : 1e12, order = [...owed].sort((x, y) => key(x) - key(y) || size(x) - size(y)), ready = new Set();
     // ไล่จ่ายตามกำหนดก่อนหลัง เงินถึงรายการไหนเขียวถึงรายการนั้น เจอรายการที่ไม่พอหรือไม่รู้ยอดบิลให้หยุด
+    // เงินหมดแล้วใช้วงเงินบัตรใบอื่นต่อ (ฟ้า) ไม่ใช้วงเงินของบัตรมาจ่ายตัวมันเอง
+    const pool = bufferCards().map(a => ({ id: a.id, left: a.limit - a.balance })), borrow = {};
     let cash = D.plan.have;
-    for (const a of order) { if (!a.due || isPaid(a) || !a.need || rest(a) > cash) break; cash -= rest(a); ready.add(a.id); }
-    rows = order.map(a => row(a, a.due ? `${daysText(a.daysLeft)} <span class="dt">(${dateText(a.due).split(' ').slice(0, 2).join(' ')})</span>${ready.has(a.id) ? '<b class="income">เงินพร้อม</b>' : ''}` : 'ยังไม่ใส่วันครบกำหนด', isPaid(a) ? '<span class="income">✓ จ่ายแล้ว</span>' : a.need ? n0(rest(a)) : none(a.lastPaid ? 'เดือนก่อน ' + n0(a.lastPaid) : 'ยังไม่ใส่'), 'bill', 'due ' + dueTone(a, ready.has(a.id))));
+    for (const a of order) {
+      if (!a.due || isPaid(a) || !a.need) break;
+      let gap = rest(a) - Math.min(cash, rest(a));
+      if (gap < 0.005) { cash -= rest(a); ready.add(a.id); continue; }
+      const from = pool.filter(p => p.id !== a.id).sort((x, y) => y.left - x.left);
+      if (sum(from, p => p.left) < gap) break;
+      cash = 0; borrow[a.id] = gap;
+      from.forEach(p => { const use = Math.min(gap, p.left); p.left -= use; gap -= use; });
+    }
+    rows = order.map(a => row(a, a.due ? `${daysText(a.daysLeft)} <span class="dt">(${dateText(a.due).split(' ').slice(0, 2).join(' ')})</span>${ready.has(a.id) ? '<b class="income">เงินพร้อม</b>' : borrow[a.id] ? `<b class="lend">ใช้วงเงิน ${n0(borrow[a.id])}</b>` : ''}` : 'ยังไม่ใส่วันครบกำหนด', isPaid(a) ? '<span class="income">✓ จ่ายแล้ว</span>' : a.need ? n0(rest(a)) : none(a.lastPaid ? 'เดือนก่อน ' + n0(a.lastPaid) : 'ยังไม่ใส่'), 'bill', 'due ' + dueTone(a, ready.has(a.id), borrow[a.id])));
     empty = 'ไม่มีหนี้ค้าง';
   } else {
     const list = [...owed].sort((x, y) => interest(y) - interest(x)), max = Math.max(1, ...list.map(interest)), miss = list.filter(a => !a.rate).length;
@@ -669,12 +679,21 @@ function grabForm() {
   form.addEventListener('click', e => { const b = e.target.closest('[data-cid]'); if (b) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); });
   onSubmit(form, async () => { await change('setGrabCats', { income: ids('income'), cost: ids('expense') }); dlg.close(); });
 }
+/** บัตรที่นับวงเงินเหลือเป็นเงินสำรอง: ใบที่เลยกำหนดไม่นับ เพราะมักถูกระงับวงเงิน */
+const bufferCards = () => open('debt').filter(a => a.limit > a.balance && !a.overdue && !D.noBuffer.includes(a.id));
+function bufferForm() {
+  const cards = open('debt').filter(a => a.limit > 0).sort((x, y) => (y.limit - y.balance) - (x.limit - x.balance));
+  modal('วงเงินสำรอง', `<form><p class="muted">เลือกเฉพาะบัตรที่กดเป็นเงินสดหรือโอนเข้าบัญชีได้จริง</p><div class="chips">${cards.map(a => `<button type="button" class="chip" data-cid="${a.id}" aria-pressed="${!D.noBuffer.includes(a.id)}">${esc(a.name)} (${n0(Math.max(0, a.limit - a.balance))})</button>`).join('')}</div>${footer('บันทึก')}</form>`);
+  const form = $('form', dlg);
+  form.addEventListener('click', e => { const b = e.target.closest('[data-cid]'); if (b) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); });
+  onSubmit(form, async () => { await change('setBuffer', { use: [...form.querySelectorAll('[aria-pressed=true]')].map(b => b.dataset.cid) }); dlg.close(); });
+}
 /** ใต้ยอดที่ต้องเตรียม: มีเงินพอไหม ถ้าไม่พอต้องหาวันละเท่าไร */
 function planText() {
   const p = D.plan, since = new Date(new Date(D.today) - 30 * 864e5).toISOString().slice(0, 10), g = grabStats(D.txs.filter(t => t.date > since));
   if (!p.need) return '';
   return `<p style="margin-top:10px">มีเงินสดและธนาคาร <b class="num">${n0(p.have)}</b></p>${p.short
-    ? `<p>ต้องหาเพิ่ม <b class="num">${n0(p.short)}</b> · วันละ <b class="num">${n0(p.perDay)}</b></p>${g.work ? `<p class="small muted">Grab ได้จริงเฉลี่ยวันละ ${minus(Math.round(g.avg))}</p>` : ''}`
+    ? `<p>ต้องหาเพิ่ม <b class="num">${n0(p.short)}</b> · วันละ <b class="num">${n0(p.perDay)}</b></p>${g.work ? `<p class="small muted">Grab ได้จริงเฉลี่ยวันละ ${minus(Math.round(g.avg))}</p>` : ''}${open('debt').some(a => a.limit > 0) ? `<p>วงเงินสำรอง <b class="num">${n0(bufferCards().reduce((n, a) => n + a.limit - a.balance, 0))}</b> <button class="btn sm" style="margin-left:8px" data-act="buffer">เลือกบัตร</button></p><p class="small muted">พื้นฟ้า = ต้องใช้วงเงิน หนี้จะเพิ่มและมีดอกเบี้ย</p>` : ''}`
     : '<p class="income"><b>✓ เงินพอจ่าย</b></p>'}`;
 }
 function monthView() {
@@ -922,7 +941,7 @@ const ACT = {
   more: () => { shown += 200; $('#txlist').innerHTML = txList(); },
   debtTab: id => { debtTab = id; render(); },
   month: by => { month = shiftMonth(month, +by); render(); }, day: d => { filter = { month: d, type: '', account: '', q: '' }; goTo('txs'); }, monthAdjust: () => { filter = { month, type: 'adjust', account: '', q: '' }; goTo('txs'); }, monthTxs: () => { filter = { month, type: '', account: '', q: '' }; goTo('txs'); },
-  account: accountMenu, pay: payForm, bill: billForm, grabCats: grabForm,
+  account: accountMenu, pay: payForm, bill: billForm, grabCats: grabForm, buffer: bufferForm,
   markPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, paid: true }); dlg.close(); }), unmarkPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, undo: true }); dlg.close(); }), draw: drawForm, balance: balanceForm,
   spend: id => txForm({ type: 'expense', from: id }), fund: id => txForm({ type: 'saving', to: id }), withdraw: id => txForm({ type: 'transfer', from: id, to: mainAccount() }),
   accTxs: id => { filter = { month: '', type: '', account: id, q: '' }; goTo('txs'); },
