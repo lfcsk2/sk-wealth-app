@@ -257,8 +257,8 @@ table.heat tr.sum td { font-weight: 600; }
 .sechead { border-top: 4px solid var(--c); }
 .meter { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 4px; }
 .meter i { display: block; height: 100%; background: var(--c); }
-.filters { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-@media (min-width: 860px) { .filters { grid-template-columns: 150px 150px 200px 1fr; } }
+.filters { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); } .filters > input { grid-column: 1 / -1; }
+@media (min-width: 860px) { .filters { grid-template-columns: 150px 140px 210px 190px 1fr; } .filters > input { grid-column: auto; } }
 .half { display: grid; gap: 16px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); } .half.pair { align-items: stretch; }
 .g4.three > :last-child { grid-column: 1 / -1; }
 @media (min-width: 860px) { .g4.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g4.three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .g4.three > :last-child { grid-column: auto; } }
@@ -339,7 +339,7 @@ nav svg { display: block; width: 27px; height: 27px; fill: none; stroke: current
 .btn { min-height: 52px; border-radius: 14px; padding: 8px 18px; } .btn.sm { min-height: 44px; font-size: 15px; padding: 4px 14px; } .icon { min-width: 48px; height: 48px; font-size: 22px; }
 input, select { height: 54px; border-radius: 14px; font-size: 18px; } .amount { height: 76px; font-size: 38px; }
 .chip { font-size: 17px; padding: 9px 18px; border-radius: 24px; } .seg { border-radius: 14px; } .seg button { min-height: 48px; border-radius: 11px; }
-.filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .month b { min-width: 0; font-size: 19px; }
+.filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filters > input { grid-column: 1 / -1; } .month b { min-width: 0; font-size: 19px; }
 dialog { margin: auto auto 0; width: 100vw; max-width: 640px; max-height: 94dvh; border-radius: 24px 24px 0 0; padding: 20px 18px calc(20px + env(safe-area-inset-bottom)); }
 dialog h2 { font-size: 21px !important; } dialog .actions .btn { flex: 1; }
 #toast { bottom: 116px; font-size: 17px; border-radius: 14px; }
@@ -376,7 +376,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.31'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.32'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -778,16 +778,30 @@ function monthView() {
 }
 const flowText = t => t.type === 'adjust' ? accName(t.to) : [accName(t.from), accName(t.to)].filter(Boolean).join(' → ');
 const signed = t => (t.type === 'income' ? '+' : t.type === 'expense' ? '−' : t.type === 'adjust' ? (t.amount > 0 ? '+' : '−') : '') + n2(Math.abs(t.amount));
+const catKey = t => `${t.type}|${t.category}`;
+/** รายการตามตัวกรองเดือน ประเภท บัญชี (ยังไม่รวมหมวดหมู่และคำค้น) */
+const inScope = t => (!filter.month || t.date.startsWith(filter.month)) && (!filter.type || t.type === filter.type) && (!filter.account || t.from === filter.account || t.to === filter.account);
+/** ตัวเลือกหมวดหมู่พร้อมยอดรวมตามตัวกรองอื่น เรียงจากมากไปน้อย รวมหมวดหมู่ที่ลบไปแล้วแต่ยังมีรายการ */
+function catOptions() {
+  const sums = sumBy(D.txs.filter(t => MAIN.includes(t.type) && t.category && inScope(t)), catKey);
+  return '<option value="">ทุกหมวดหมู่</option>' + ['expense', 'income'].filter(t => !filter.type || filter.type === t).map(type => {
+    const keys = [...new Set([...D.categories.filter(c => c.type === type).map(c => `${type}|${c.name}`), ...Object.keys(sums).filter(k => k.startsWith(type + '|')), ...(filter.cat?.startsWith(type + '|') ? [filter.cat] : [])])].sort((a, b) => (sums[b] || 0) - (sums[a] || 0));
+    return `<optgroup label="${TYPES[type].name}">${keys.map(k => `<option value="${esc(k)}" ${k === filter.cat ? 'selected' : ''}>${esc(k.slice(type.length + 1))}${sums[k] ? ` (${n2(Math.round(sums[k] * 100) / 100)})` : ''}</option>`).join('')}</optgroup>`;
+  }).join('');
+}
 function filtered() {
   const q = filter.q.trim().toLowerCase();
-  return D.txs.map((t, i) => [t, i]).filter(([t]) => (!filter.month || t.date.startsWith(filter.month)) && (!filter.type || t.type === filter.type) && (!filter.account || t.from === filter.account || t.to === filter.account) &&
+  return D.txs.map((t, i) => [t, i]).filter(([t]) => inScope(t) && (!filter.cat || catKey(t) === filter.cat) &&
     (!q || `${t.category} ${t.note} ${flowText(t)} ${t.amount}`.toLowerCase().includes(q))).sort((a, b) => b[0].date.localeCompare(a[0].date) || b[1] - a[1]).map(x => x[0]);
 }
 function txList() {
   const list = filtered(), sum = k => list.reduce((n, t) => t.type === k ? n + t.amount : n, 0);
   if (!list.length) return '<p class="empty">ไม่พบรายการ</p>';
   let last = '';
-  return `<p class="small muted" style="padding:4px 6px">${list.length} รายการ · รับ ${n2(sum('income'))} · จ่าย ${n2(sum('expense'))}</p><div class="list">` + list.slice(0, shown).map(t => {
+  const type = filter.cat ? filter.cat.split('|')[0] : filter.type, part = k => !type || type === k ? ` · ${k === 'income' ? 'รับ' : 'จ่าย'} ${n2(sum(k))}` : '';
+  const top = filter.cat ? `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 6px"><span><b>${esc(filter.cat.slice(type.length + 1))}</b> <span class="small muted">${list.length} รายการ</span></span><b class="num ${type}" style="font-size:22px">${n2(sum(type))}</b></div>`
+    : `<p class="small muted" style="padding:4px 6px">${list.length} รายการ${part('income')}${part('expense')}</p>`;
+  return `${top}<div class="list">` + list.slice(0, shown).map(t => {
     const day = t.date !== last ? `<div class="day">${dateText(t.date)}</div>` : ''; last = t.date;
     return `${day}<button class="item" data-act="editTx" data-id="${t.id}"><i class="tag" style="--c:${TYPES[t.type].c}"></i><span class="m">${esc(t.category || TYPES[t.type].name)}${t.note ? ` <span class="muted">· ${esc(t.note)}</span>` : ''}<small>${esc(flowText(t))}</small></span><span class="pill" style="--s:${TYPES[t.type].s}">${TYPES[t.type].name}</span><span class="e num ${t.type}"><b>${signed(t)}</b></span></button>`;
   }).join('') + `</div>${list.length > shown ? '<p style="text-align:center;padding-top:12px"><button class="btn" data-act="more">แสดงเพิ่ม</button></p>' : ''}`;
@@ -798,6 +812,7 @@ function txsView() {
   return `<div class="stack"><h2 style="font-size:19px">บัญชีธุรกรรม</h2><section class="card"><div class="filters">
     <select data-change="fmonth" aria-label="เดือน">${opt('', 'ทุกเดือน', filter.month)}${months.map(m => opt(m, m.length > 7 ? dateText(m) : monthText(m), filter.month)).join('')}</select>
     <select data-change="ftype" aria-label="ประเภท">${opt('', 'ทุกประเภท', filter.type)}${Object.keys(TYPES).map(t => opt(t, TYPES[t].name, filter.type)).join('')}</select>
+    <select data-change="fcat" aria-label="หมวดหมู่">${catOptions()}</select>
     <select data-change="faccount" aria-label="บัญชี">${opt('', 'ทุกบัญชี', filter.account)}${D.accounts.map(a => opt(a.id, a.name + (a.closed ? ' (ปิด)' : ''), filter.account)).join('')}</select>
     <input type="search" id="q" placeholder="ค้นหา" aria-label="ค้นหา" value="${esc(filter.q)}"></div><div id="txlist" style="margin-top:8px">${txList()}</div></section></div>`;
 }
@@ -1071,7 +1086,12 @@ document.addEventListener('change', e => {
   const k = e.target.dataset.change, v = e.target.value;
   if (k === 'year') { year = +v; render(); }
   else if (k === 'main') { if (v) attempt(e.target, () => change('setDefaultAccount', v)); }
-  else if (k) { filter[k.slice(1)] = v; shown = 100; $('#txlist').innerHTML = txList(); }
+  else if (k) {
+    filter[k.slice(1)] = v; shown = 100;
+    if (filter.type && filter.cat && !filter.cat.startsWith(filter.type + '|')) filter.cat = ''; // เปลี่ยนประเภทแล้วหมวดหมู่เดิมใช้ไม่ได้
+    if (k !== 'fcat') $('[data-change=fcat]').innerHTML = catOptions();
+    $('#txlist').innerHTML = txList();
+  }
 });
 document.addEventListener('input', e => { if (e.target.id === 'q') { filter.q = e.target.value; shown = 100; $('#txlist').innerHTML = txList(); } });
 document.addEventListener('pointermove', showTip); document.addEventListener('pointerdown', showTip);
