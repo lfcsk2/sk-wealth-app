@@ -376,7 +376,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.33'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.34'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -595,6 +595,21 @@ function debtsView() {
 /** ดูทีละเรื่อง หนี้ 1 ก้อน = 1 บรรทัด */
 let debtTab = 'left';
 const DEBT_TABS = [['left', 'วงเงินเหลือ'], ['due', 'ต้องจ่าย'], ['int', 'ดอกเบี้ย']];
+/**
+ * เลือกใบที่จะกดมาจ่าย gap: ใบดอกเบี้ยต่ำสุดที่วงเงินพอในใบเดียวก่อน (ไม่ต้องกดหลายใบ) ไม่มีค่อยรวมหลายใบจากดอกเบี้ยต่ำไปสูง
+ * ใบที่ยังไม่ใส่ดอกเบี้ยไว้ท้ายสุด เพราะไม่รู้ต้นทุน คืน null ถ้ารวมทุกใบแล้วไม่พอ
+ */
+function borrowFrom(pool, gap) {
+  const list = pool.filter(p => p.left > 0.004).sort((x, y) => (x.rate || 1e9) - (y.rate || 1e9) || y.left - x.left), one = list.find(p => p.left >= gap - 0.004);
+  if (!one && list.reduce((n, p) => n + p.left, 0) < gap - 0.004) return null;
+  const out = [];
+  for (const p of one ? [one] : list) { if (gap < 0.005) break; const use = Math.min(gap, p.left); p.left -= use; gap -= use; out.push({ name: p.name, rate: p.rate, use }); }
+  return out;
+}
+function borrowText(uses) {
+  const cost = uses.reduce((n, u) => n + u.use * (u.rate || 0) / 36500 * 30, 0), blind = uses.some(u => !u.rate);
+  return `<b class="lend">ใช้วงเงิน ${n0(uses.reduce((n, u) => n + u.use, 0))}</b><span style="flex-basis:100%">กดจาก ${uses.map(u => `<b>${esc(u.name)}</b>${uses.length > 1 ? ' ' + n0(u.use) : ''}${u.rate ? ` (${u.rate}%)` : ''}`).join(' + ')}${cost ? ` · ดอกเบี้ยเดือนละ ${cost < 10 ? cost.toFixed(1) : n0(cost)}` : ''}${blind ? ' · มีใบที่ยังไม่ใส่ดอกเบี้ย' : ''}</span>`;
+}
 function debtBoard(all, owed) {
   const sum = (list, f) => list.reduce((n, a) => n + f(a), 0);
   const row = (a, mid, val, act = 'account', tone = '') => `<button class="drow ${tone}" data-act="${act}" data-id="${a.id}"><span class="nm">${esc(a.name)}</span><span class="md">${mid}</span><span class="vl num">${val}</span></button>`;
@@ -613,18 +628,17 @@ function debtBoard(all, owed) {
     const size = a => a.need ? rest(a) : 1e12, order = owed.filter(a => !a.auto).sort((x, y) => key(x) - key(y) || size(x) - size(y)), ready = new Set();
     // ไล่จ่ายตามกำหนดก่อนหลัง เงินถึงรายการไหนเขียวถึงรายการนั้น เจอรายการที่ไม่พอหรือไม่รู้ยอดบิลให้หยุด
     // เงินหมดแล้วใช้วงเงินบัตรใบอื่นต่อ (ฟ้า) ไม่ใช้วงเงินของบัตรมาจ่ายตัวมันเอง
-    const pool = bufferCards().map(a => ({ id: a.id, left: a.limit - a.balance })), borrow = {};
+    const pool = bufferCards().map(a => ({ id: a.id, name: a.name, rate: a.rate, left: a.limit - a.balance })), borrow = {};
     let cash = D.plan.have;
     for (const a of order) {
       if (!a.due || isPaid(a) || !a.need) break;
-      let gap = rest(a) - Math.min(cash, rest(a));
+      const gap = rest(a) - Math.min(cash, rest(a));
       if (gap < 0.005) { cash -= rest(a); ready.add(a.id); continue; }
-      const from = pool.filter(p => p.id !== a.id).sort((x, y) => y.left - x.left);
-      if (sum(from, p => p.left) < gap) break;
-      cash = 0; borrow[a.id] = gap;
-      from.forEach(p => { const use = Math.min(gap, p.left); p.left -= use; gap -= use; });
+      const uses = borrowFrom(pool.filter(p => p.id !== a.id), gap);
+      if (!uses) break;
+      cash = 0; borrow[a.id] = uses;
     }
-    rows = order.map(a => row(a, a.due ? `${daysText(a.daysLeft)} <span class="dt">(${dateText(a.due).split(' ').slice(0, 2).join(' ')})</span>${ready.has(a.id) ? '<b class="income">เงินพร้อม</b>' : borrow[a.id] ? `<b class="lend">ใช้วงเงิน ${n0(borrow[a.id])}</b>` : ''}` : 'ยังไม่ใส่วันครบกำหนด', isPaid(a) ? '<span class="income">✓ จ่ายแล้ว</span>' : a.need ? n0(rest(a)) : none(a.lastPaid ? 'เดือนก่อน ' + n0(a.lastPaid) : 'ยังไม่ใส่'), 'bill', 'due ' + dueTone(a, ready.has(a.id), borrow[a.id])));
+    rows = order.map(a => row(a, a.due ? `${daysText(a.daysLeft)} <span class="dt">(${dateText(a.due).split(' ').slice(0, 2).join(' ')})</span>${ready.has(a.id) ? '<b class="income">เงินพร้อม</b>' : borrow[a.id] ? borrowText(borrow[a.id]) : ''}` : 'ยังไม่ใส่วันครบกำหนด', isPaid(a) ? '<span class="income">✓ จ่ายแล้ว</span>' : a.need ? n0(rest(a)) : none(a.lastPaid ? 'เดือนก่อน ' + n0(a.lastPaid) : 'ยังไม่ใส่'), 'bill', 'due ' + dueTone(a, ready.has(a.id), borrow[a.id])));
     empty = 'ไม่มีหนี้ค้าง';
   } else {
     const list = [...owed].sort((x, y) => interest(y) - interest(x)), max = Math.max(1, ...list.map(interest)), miss = list.filter(a => !a.rate).length;
