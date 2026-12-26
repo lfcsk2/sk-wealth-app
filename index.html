@@ -235,7 +235,7 @@ table.heat th:first-child, table.heat td:first-child { position: sticky; left: 0
 table.heat tr.sec th { background: var(--s); color: var(--ink); font-weight: 600; }
 table.heat tr.sum td { font-weight: 600; }
 .dayb { border: 0; background: none; padding: 2px 4px; margin: -2px -4px; border-radius: 6px; color: var(--blue-ink); font-weight: 600; white-space: nowrap; } .dayb:hover { background: var(--card); } .dayb small { font-weight: 400; color: var(--ink2); }
-.cats td { padding: 6px 4px; } .cats td:first-child { overflow-wrap: anywhere; }
+.cats td { padding: 6px 4px; } .tap { cursor: pointer; } .tap:hover { background: var(--page); } .tap button { border: 0; background: none; padding: 0; text-align: left; } .cats td:first-child { overflow-wrap: anywhere; }
 .pill { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 13px; font-weight: 500; background: var(--s); white-space: nowrap; }
 
 /* รายการ */
@@ -376,7 +376,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.32'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.33'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -502,7 +502,7 @@ const debtPaid = t => t.type === 'adjust' ? 0 : (isDebt(t.to) ? t.amount : 0) - 
 /** แยกให้เห็นว่าจ่ายหนี้เท่าไร และสร้างหนี้กลับมาเท่าไร (ดอกเบี้ยบ้านที่หักเงินเดือน หักออกจากยอดจ่าย ไม่ใช่การรูด) */
 const lent = t => t.type !== 'adjust' && isDebt(t.from) && t.source !== 'payroll' ? t.amount : 0;
 const repaid = t => debtPaid(t) + lent(t);
-const flowNote = (pay, lend) => [pay > 0 ? `หักจ่ายหนี้ ${n0(pay)}` : '', lend > 0 ? `รวมรูด/กดเพิ่ม ${n0(lend)}` : ''].filter(Boolean).join(' · ') || 'รับ − จ่าย';
+const flowNote = (pay, lend) => [pay > 0 ? `หักจ่ายหนี้ ${n0(pay)}` : '', lend > 0 ? `รวมหนี้เพิ่ม ${n0(lend)}` : ''].filter(Boolean).join(' · ') || 'รับ − จ่าย';
 function yearRows(y) {
   const rows = Array.from({ length: 12 }, () => ({ income: 0, expense: 0, debt: 0, pay: 0, lend: 0, flow: 0, any: false }));
   D.txs.forEach(t => { if (t.type !== 'adjust' && t.date.startsWith(y + '-')) { const r = rows[+t.date.slice(5, 7) - 1]; if (MAIN.includes(t.type)) r[t.type] += t.amount; r.debt += debtPaid(t); r.pay += repaid(t); r.lend += lent(t); r.any = true; } });
@@ -532,10 +532,10 @@ function worthSeries(days = 30) {
   }
   return out;
 }
-function lineChart(pts, w) {
+function lineChart(pts, w, { name = 'ทรัพย์สินรวม', floor = 100, fmt = n0 } = {}) {
   const h = w < 460 ? 220 : 285, L = 58, R = 12, T = 12, B = 26, vals = pts.map(p => p.v), min = Math.min(...vals), max = Math.max(...vals);
   // แกนกว้างอย่างน้อย 20% ของยอด เงินเปลี่ยนนิดเดียวเส้นจะได้ไม่ดิ่งเกินจริง
-  const range = Math.max(max - min, Math.abs(max) * 0.2, 100), mid = (max + min) / 2, step = niceMax(range / 3);
+  const range = Math.max(max - min, Math.abs(max) * 0.2, floor), mid = (max + min) / 2, step = niceMax(range / 3);
   let lo = Math.floor((mid - range / 2) / step) * step; const hi = Math.ceil((mid + range / 2) / step) * step;
   if (min >= 0) lo = Math.max(0, lo);
   const x = i => L + (w - L - R) * i / (pts.length - 1), y = v => T + (h - T - B) * (1 - (v - lo) / (hi - lo)), bw = (w - L - R) / (pts.length - 1);
@@ -543,17 +543,17 @@ function lineChart(pts, w) {
   // เส้นทึบเริ่มจากวันก่อนรายการแรก (ยอดเริ่มต้น) เส้นประคือช่วงก่อนเริ่มจด
   const from = Math.max(0, pts.findIndex(p => p.known) - 1);
   let s = '<defs><linearGradient id="wfill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--blue)" stop-opacity=".22"/><stop offset="1" stop-color="var(--blue)" stop-opacity="0"/></linearGradient></defs>';
-  for (let v = lo; v <= hi + step / 2; v += step) s += `<line x1="${L}" x2="${w - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${Math.abs(hi) >= 1e6 ? +(v / 1e6).toFixed(2) + 'M' : n0(v)}</text>`;
+  for (let v = lo; v <= hi + step / 2; v += step) s += `<line x1="${L}" x2="${w - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${Math.abs(hi) >= 1e6 ? +(v / 1e6).toFixed(2) + 'M' : fmt(v)}</text>`;
   const gap = w < 460 ? 10 : 5;
   for (let i = end; i >= 0; i -= gap) { const [, m, d] = pts[i].day.split('-').map(Number); s += `<text x="${x(i)}" y="${h - 6}" text-anchor="${i === end ? 'end' : 'middle'}">${d} ${MON[m - 1]}</text>`; }
   s += `<path d="${path(idx)}L${x(end)} ${h - B}L${x(0)} ${h - B}z" fill="url(#wfill)"/>`;
   if (from > 0) s += `<path d="${path(idx.slice(0, from + 1))}" fill="none" stroke="var(--axis)" stroke-width="2" stroke-dasharray="4 4"/>`;
   s += `<path d="${path(idx.slice(from))}" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(end)}" cy="${y(pts[end].v)}" r="4" fill="var(--blue)" stroke="var(--card)" stroke-width="2"/>`;
   pts.forEach((p, i) => {
-    const tip = `<b>${dateText(p.day)}</b><br>ทรัพย์สินรวม ฿${n2(p.v)}` + (p.in ? `<br>เข้า ฿${n2(p.in)}` : '') + (p.out ? `<br>ออก ฿${n2(p.out)}` : '') + (p.known ? '' : '<br>ก่อนเริ่มจด');
+    const tip = `<b>${dateText(p.day)}</b><br>${name} ฿${n2(p.v)}` + (p.in ? `<br>เข้า ฿${n2(p.in)}` : '') + (p.out ? `<br>ออก ฿${n2(p.out)}` : '') + (p.known ? '' : '<br>ก่อนเริ่มจด');
     s += `<g class="pt"><line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${h - B}" stroke="var(--axis)"/><circle cx="${x(i)}" cy="${y(p.v)}" r="5" fill="var(--blue)" stroke="var(--card)" stroke-width="2"/><rect x="${x(i) - bw / 2}" y="0" width="${bw}" height="${h}" fill="transparent" data-tip="${esc(tip)}"/></g>`;
   });
-  return `<svg class="chart" viewBox="0 0 ${w} ${h}" height="${h}" role="img" aria-label="กราฟเส้นทรัพย์สินรวม 30 วันล่าสุด วันนี้ ${n2(pts[end].v)} บาท">${s}</svg>`;
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" height="${h}" role="img" aria-label="กราฟเส้น${name} ${pts.length} วันล่าสุด วันนี้ ${n2(pts[end].v)} บาท">${s}</svg>`;
 }
 function heroCard() {
   const now = D.today.slice(0, 7), month = k => D.txs.reduce((n, t) => t.type === k && t.date.startsWith(now) ? n + t.amount : n, 0);
@@ -589,7 +589,7 @@ function autoLine() {
 const dueTone = (a, ready, lend) => { const near = !a.settled && a.daysLeft <= 3; return !a.due ? '' : a.overdue ? 'late' : a.fresh ? 'done' : ready || lend ? (ready ? 'done' : 'lend') + (near ? ' near' : '') : near ? 'soon' : ''; };
 function debtsView() {
   const all = open('debt'), owed = all.filter(a => a.balance > 0);
-  return `<div class="stack narrow"><h2 style="font-size:19px">หนี้สิน</h2>${all.length ? debtBoard(all, owed) : ''}
+  return `<div class="stack narrow"><h2 style="font-size:19px">หนี้สิน</h2>${all.length ? debtBoard(all, owed) : ''}${debtTab === 'int' ? intCard() : ''}
     <details id="debtall" ${debtOpen || !all.length ? 'open' : ''}><summary>จัดการบัญชีหนี้ และดูยอดรวม</summary><div class="stack">${debtCard()}${sectionCard('debt')}</div></details></div>`;
 }
 /** ดูทีละเรื่อง หนี้ 1 ก้อน = 1 บรรทัด */
@@ -638,6 +638,43 @@ function debtBoard(all, owed) {
 const daysText = n => n < 0 ? `<b class="expense">เลยกำหนด ${-n} วัน</b>` : n === 0 ? 'วันนี้' : n === 1 ? 'พรุ่งนี้' : `อีก ${n} วัน`;
 /** วงเงินคงเหลือ = วงเงินที่ได้ − วงเงินที่ใช้ไป (ยอดหนี้ปัจจุบัน) */
 const leftText = left => left >= 0 ? `<b class="num">${n2(left)}</b>` : `<b class="num expense">เกิน ${n2(-left)}</b>`;
+/** ดอกเบี้ยต่อวัน = ยอดหนี้สิ้นวัน x อัตราต่อปี / 365 คำนวณย้อนหลังจากรายการที่จด ไม่ต้องจดเพิ่ม */
+let intFor = 'all', extraPay = '1000';
+const perDay = (a, bal = a.balance) => Math.max(0, bal) * (a.rate || 0) / 36500;
+const intDebts = () => open('debt').filter(a => a.rate && (intFor === 'all' || (intFor === 'noauto' ? !a.auto : a.id === intFor)));
+function intSeries() {
+  const list = intDebts(), first = D.txs.map(t => t.date).sort()[0] || D.today, back = n => new Date(Date.parse(D.today) - n * 864e5).toISOString().slice(0, 10);
+  const days = Math.min(30, Math.max(7, Math.round((Date.parse(D.today) - Date.parse(first)) / 864e5) + 1)), bal = {}, by = {}, out = [];
+  list.forEach(a => { bal[a.id] = a.balance; });
+  const move = (day, id, v) => { if (id in bal) (by[day] = by[day] || []).push([id, v]); };
+  D.txs.forEach(t => { const day = t.date > D.today ? D.today : t.date; if (t.type !== 'adjust') move(day, t.from, t.amount); move(day, t.to, t.type === 'adjust' ? t.amount : -t.amount); });
+  for (let i = 0; i < days; i++) {
+    const day = back(i);
+    out.unshift({ day, v: Math.round(list.reduce((n, a) => n + perDay(a, bal[a.id]), 0) * 100) / 100, known: day >= first });
+    (by[day] || []).forEach(([id, v]) => { bal[id] -= v; });
+  }
+  return out;
+}
+function intCard() {
+  const rated = open('debt').filter(a => a.rate && a.balance > 0).sort((x, y) => perDay(y) - perDay(x));
+  if (!rated.length) return '';
+  if (!['all', 'noauto'].includes(intFor) && !rated.some(a => a.id === intFor)) intFor = 'all';
+  const pts = intSeries(), now = pts[pts.length - 1].v, from = pts.find(p => p.known) || pts[0], gap = Math.round((now - from.v) * 100) / 100;
+  const opt = (v, name) => `<option value="${v}" ${v === intFor ? 'selected' : ''}>${esc(name)}</option>`;
+  const paid = D.txs.reduce((n, t) => t.type === 'expense' && t.category.startsWith('ดอกเบี้ย') && t.date.startsWith(D.today.slice(0, 7)) ? n + t.amount : n, 0);
+  return `<section class="card"><div class="head"><h2>ดอกเบี้ยวันละเท่าไร</h2><select data-change="intfor" aria-label="เลือกหนี้" style="width:auto;max-width:100%">${opt('all', 'ทุกหนี้')}${rated.some(a => a.auto) ? opt('noauto', 'ไม่รวมที่หักเงินเดือน') : ''}${rated.map(a => opt(a.id, a.name)).join('')}</select></div>
+    <p class="num" style="font-size:34px;font-weight:700;line-height:1.25">${n2(now)} <span class="small muted" style="font-weight:400">บาทต่อวัน</span></p>
+    <p>${gap ? `<b class="${gap < 0 ? 'income' : 'expense'}">${gap < 0 ? '▼ ลดลง' : '▲ เพิ่มขึ้น'} ${n2(Math.abs(gap))}</b> <span class="muted">ต่อวัน จาก ${dateText(from.day)}</span>` : `<span class="muted">เท่ากับ ${dateText(from.day)}</span>`}</p>
+    <div id="ichart" style="margin-top:10px"></div><p class="small muted" style="margin-top:6px">เส้นลง = หนี้เบาลง${pts.some(p => !p.known) ? ' · เส้นประ = ก่อนเริ่มจด' : ''} · ดอกเบี้ยและค่าธรรมเนียมที่จดเดือนนี้ ${n2(Math.round(paid * 100) / 100)}</p>
+    <div style="border-top:1px solid var(--line);margin-top:14px;padding-top:14px"><label class="f">ถ้าจ่ายหนี้เพิ่ม (บาท)<input id="extra" class="num" inputmode="decimal" autocomplete="off" value="${esc(extraPay)}"></label><div id="extraout">${extraText()}</div></div></section>`;
+}
+/** ดอกเบี้ยที่ลดได้ถ้าจ่ายเพิ่ม: ดูทุกหนี้ = 3 ก้อนที่ลดได้มากสุดต่อวัน */
+function extraText() {
+  const v = parseNum(extraPay);
+  if (!(v > 0)) return '';
+  const cut = a => perDay(a, Math.min(v, a.balance)), list = intDebts().filter(a => a.balance > 0).sort((x, y) => cut(y) - cut(x)).slice(0, 3);
+  return `<table class="cats" style="margin-top:8px"><tbody><tr><th>จ่ายเข้า</th><th class="r">ลดวันละ</th><th class="r">ลดเดือนละ</th></tr>${list.map(a => `<tr><td>${esc(a.name)} <span class="small muted">${a.rate}%${a.balance < v ? ` · ปิดได้ที่ ${n0(a.balance)}` : ''}</span></td><td class="r num income"><b>${cut(a).toFixed(2)}</b></td><td class="r num">${n0(cut(a) * 30)}</td></tr>`).join('')}</tbody></table>`;
+}
 function homeView() {
   const rows = yearRows(year), active = rows.filter(r => r.any).length || 1, sum = k => rows.reduce((n, r) => n + r[k], 0);
   const years = [...new Set([+D.today.slice(0, 4), year, ...D.txs.map(t => +t.date.slice(0, 4))])].sort((a, b) => b - a);
@@ -668,7 +705,7 @@ function heatTable(rows, txs, active, { head = MON, at = x => +x.date.slice(5, 7
   const cell = (v, max, rgb) => `<td class="r num" ${v > 0 && rgb ? `style="background:rgba(${rgb},${(0.08 + 0.42 * v / max).toFixed(2)})"` : ''}>${v ? fmt(v) : ''}</td>`;
   const line = (name, vals, rgb, cls = '') => { const s = vals.reduce((a, b) => a + b, 0), max = Math.max(...vals); return { s, max, html: m => `<tr class="${cls}"><td title="${esc(name)}">${esc(name)}</td>${vals.map(v => cell(v, m || max, rgb)).join('')}<td class="r num"><b>${fmt(Math.round(s * 100) / 100)}</b></td>${daily ? '' : `<td class="r num">${n0(s / active)}</td>`}</tr>` }; };
   const sec = (title, soft) => `<tr class="sec" style="--s:${soft}"><th style="background:${soft}">${title}</th>${head.map(m => `<th class="r">${m}</th>`).join('')}<th class="r">รวม</th>${daily ? '' : '<th class="r">เฉลี่ย</th>'}</tr>`;
-  let h = sec('ภาพรวม', 'var(--flow-soft)') + MAIN.map(t => line(TYPES[t].name, rows.map(r => r[t]), TYPES[t].rgb).html()).join('') + (rows.some(r => r.pay) ? line('จ่ายหนี้', rows.map(r => r.pay), '91,102,118').html() : '') + (rows.some(r => r.lend) ? line('รูด/กดเพิ่ม', rows.map(r => r.lend), '91,102,118').html() : '') + (!daily && rows.some(r => r.flow < 0) ? '' : line('กระแสเงินสด', rows.map(r => r.flow), '185,131,0', 'sum').html());
+  let h = sec('ภาพรวม', 'var(--flow-soft)') + MAIN.map(t => line(TYPES[t].name, rows.map(r => r[t]), TYPES[t].rgb).html()).join('') + (rows.some(r => r.pay) ? line('จ่ายหนี้', rows.map(r => r.pay), '91,102,118').html() : '') + (rows.some(r => r.lend) ? line('หนี้เพิ่ม', rows.map(r => r.lend), '91,102,118').html() : '') + (!daily && rows.some(r => r.flow < 0) ? '' : line('กระแสเงินสด', rows.map(r => r.flow), '185,131,0', 'sum').html());
   MAIN.forEach(t => {
     const by = {};
     txs.filter(x => x.type === t).forEach(x => { (by[x.category] = by[x.category] || Array(rows.length).fill(0))[at(x)] += x.amount; });
@@ -771,7 +808,7 @@ function monthView() {
       if (!cats.length) return `<section class="card"><h2>${TYPES[t].name}</h2><p class="empty">ยังไม่มีรายการเดือนนี้</p></section>`;
       const color = i => i < SLICES.length ? SLICES[i] : '#9aa3b0', rest = cats.slice(SLICES.length).reduce((n, c) => n + c[1], 0);
       const parts = cats.slice(0, SLICES.length).map((c, i) => ({ name: c[0], v: c[1], c: color(i) })); if (rest) parts.push({ name: 'ที่เหลือรวมกัน', v: rest, c: '#9aa3b0' });
-      return `<section class="card sechead" style="--c:${TYPES[t].c}"><h2>${TYPES[t].name}</h2>${donut(parts, 'สัดส่วน' + TYPES[t].name)}<table class="cats"><tbody>${cats.map((c, i) => `<tr><td><i class="dot" style="--c:${color(i)}"></i>${esc(c[0])}</td><td class="r num">${n2(c[1])}</td><td class="r num muted">${(c[1] / v[t] * 100).toFixed(0)}%</td></tr>`).join('')}</tbody></table></section>`;
+      return `<section class="card sechead" style="--c:${TYPES[t].c}"><h2>${TYPES[t].name}</h2>${donut(parts, 'สัดส่วน' + TYPES[t].name)}<table class="cats"><tbody>${cats.map((c, i) => `<tr class="tap" data-act="cat" data-id="${esc(t + '|' + c[0])}"><td><button aria-label="ดูรายการ ${esc(c[0])}"><i class="dot" style="--c:${color(i)}"></i>${esc(c[0])} <span class="muted">›</span></button></td><td class="r num">${n2(c[1])}</td><td class="r num muted">${(c[1] / v[t] * 100).toFixed(0)}%</td></tr>`).join('')}</tbody></table></section>`;
     }).join('')}</div>
     ${grabCard(list)}${dayCard(list)}${unexplainedCard(list)}
     <div><button class="btn" data-act="monthTxs">ดูรายการของเดือนนี้</button></div></div>`;
@@ -877,7 +914,7 @@ function render() {
     onSubmit($('#tg'), v => change('saveTelegram', v));
   }
 }
-function drawChart() { const line = $('#wchart'); if (line) line.innerHTML = lineChart(worthSeries(), Math.max(280, line.clientWidth)); const el = $('#ychart'); if (el) el.innerHTML = yearChart(yearRows(year), Math.max(300, el.clientWidth)); }
+function drawChart() { const it = $('#ichart'); if (it) it.innerHTML = lineChart(intSeries(), Math.max(280, it.clientWidth), { name: 'ดอกเบี้ยต่อวัน', floor: 1, fmt: v => String(+v.toFixed(2)) }); const line = $('#wchart'); if (line) line.innerHTML = lineChart(worthSeries(), Math.max(280, line.clientWidth)); const el = $('#ychart'); if (el) el.innerHTML = yearChart(yearRows(year), Math.max(300, el.clientWidth)); }
 let resizeTimer; addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawChart, 150); });
 
 // ---------- หน้าต่าง ----------
@@ -958,6 +995,47 @@ function payForm(id) {
     <div class="row"><label class="f">จ่ายจาก<select name="from" required>${accountOptions(['asset'], mainAccount(), usage('from', t => t.type === 'transfer' && acc(t.to)?.section === 'debt'))}</select></label>${dateField()}</div><label class="f">รายละเอียด (ไม่บังคับ)<input name="note" maxlength="200"></label>${footer('บันทึกการจ่าย')}</form>`);
   onSubmit($('form', dlg), async v => { await change('payDebt', { ...v, to: id, amount: parseNum(v.amount), interest: parseNum(v.interest) }); dlg.close(); });
 }
+/** ป้อนยอดหนี้ที่เห็นในแอปของเจ้าหนี้ ระบบแยกดอกเบี้ยให้ ถ้าเกินที่ควรเป็นต้องเลือกก่อนว่าเป็นอะไร */
+function syncForm(id) {
+  const a = acc(id), due = a.accrued || 0, max = a.accrueMax || 0, r2 = v => Math.round(v * 100) / 100;
+  let kind = '', more = false, timer;
+  modal('อัปเดตยอดหนี้: ' + a.name, `<form><p class="muted">ในระบบ ฿${n2(a.balance)}${due ? `<br>ดอกเบี้ยที่ควรเพิ่มถึงวันนี้ ประมาณ ฿${n2(due)}` : ''}</p><label class="f">ยอดหนี้ที่เห็นตอนนี้ (บาท)<input class="amount num" name="balance" inputmode="decimal" required autocomplete="off"></label><div id="sync" style="display:grid;gap:12px"></div>${footer('บันทึก')}</form>`);
+  const form = $('form', dlg), box = $('#sync', form), named = () => ['draw', 'spend', 'pay'].includes(kind);
+  const read = () => { const v = parseNum(form.elements.balance.value); return v === '' || !isFinite(v) || v < 0 ? null : { v, diff: r2(v - a.balance) }; };
+  const ask = s => s.diff < 0 || s.diff > max;
+  const rest = s => { const x = named() ? parseNum(form.elements.amount?.value ?? '') || 0 : 0; return r2(kind === 'pay' ? s.diff + x : s.diff - x); };
+  const guess = s => { const raw = r2(kind === 'pay' ? due - s.diff : s.diff - due), whole = Math.round(raw), left = kind === 'pay' ? s.diff + whole : s.diff - whole; return raw <= 0 ? '' : left >= 0 && left <= Math.max(max, 1) ? whole : raw; };
+  const sum = s => { const v = rest(s); $('#syncsum', box).innerHTML = kind === 'adjust' ? `ปรับยอดลง <b class="num">${n2(-s.diff)}</b> ไม่ตัดเงินจากบัญชีไหน` : v < 0 ? '<span class="expense">ยอดที่ใส่ไม่พอดีกับส่วนต่าง</span>' : `จดเป็นดอกเบี้ย <b class="num expense">+${n2(v)}</b>`; };
+  const draw = () => {
+    const s = read();
+    if (!s) { box.innerHTML = ''; return; }
+    if (!s.diff) { box.innerHTML = '<p class="income"><b>✓ ยอดตรงกันแล้ว</b></p>'; return; }
+    const asking = ask(s) || more, kinds = s.diff < 0 ? [['pay', 'จ่ายหนี้แล้วลืมจด'], ['adjust', 'ไม่ใช่การจ่าย ปรับยอดลง']] : [['draw', 'ถอนเงินสด'], ['spend', 'รูดซื้อของ'], ['pay', 'จ่ายหนี้แล้วลืมจด'], ['interest', 'ดอกเบี้ย/ค่าธรรมเนียมทั้งหมด']];
+    if (!asking || !kinds.some(k => k[0] === kind)) kind = '';
+    const why = s.diff < 0 ? `ยอดลดลง ${n2(-s.diff)} เกิดจากอะไร` : !a.rate ? `ยอดเพิ่ม ${n2(s.diff)} หนี้นี้ยังไม่ใส่ดอกเบี้ย % จึงเทียบให้ไม่ได้ เกิดจากอะไร` : ask(s) ? `ยอดเพิ่ม ${n2(s.diff)} สูงกว่าดอกเบี้ยที่ควรเป็น มีอะไรลืมจดไหม` : 'ส่วนที่ไม่ใช่ดอกเบี้ยคืออะไร';
+    const cats = D.categories.filter(c => c.type === 'expense').map(c => c.name), often = usage('category', t => t.type === 'expense');
+    box.innerHTML = (asking ? `<p><b>${why}</b></p><div class="chips">${kinds.map(([k, name]) => `<button type="button" class="chip" data-kind="${k}" aria-pressed="${k === kind}">${name}</button>`).join('')}</div>` : '') +
+      (named() ? `<div class="row"><label class="f">จำนวนเงิน<input class="num" name="amount" inputmode="decimal" required autocomplete="off" value="${guess(s)}"></label>${kind === 'spend' ? `<label class="f">หมวดหมู่<select name="category" required><option value="">เลือกหมวดหมู่</option>${cats.sort((x, y) => often(y) - often(x)).map(c => `<option>${esc(c)}</option>`).join('')}</select></label>` : `<label class="f">${kind === 'draw' ? 'เงินเข้า' : 'จ่ายจาก'}<select name="${kind === 'draw' ? 'to' : 'from'}" required>${accountOptions(['asset'], mainAccount(), usage(kind === 'draw' ? 'to' : 'from', t => t.type === 'transfer'))}</select></label>`}</div>` : '') +
+      (asking && !kind ? '' : '<p id="syncsum"></p>') +
+      (asking ? '' : `<p class="small muted">${due > 5 && s.diff < due / 2 ? 'น้อยกว่าดอกเบี้ยที่ควรเป็น ถ้าจ่ายไปแล้วลืมจด ' : ''}<button type="button" class="link" data-more>ไม่ใช่ดอกเบี้ยทั้งหมด</button></p>`);
+    if ($('#syncsum', box)) sum(s);
+  };
+  form.addEventListener('input', e => {
+    if (e.target.name === 'amount') sum(read());
+    if (e.target.name === 'balance') { clearTimeout(timer); timer = setTimeout(() => { more = false; draw(); }, 450); }
+  });
+  form.addEventListener('click', e => {
+    const k = e.target.closest('[data-kind]');
+    if (k) { kind = k.dataset.kind; $('.err', form).textContent = ''; draw(); }
+    if (e.target.closest('[data-more]')) { more = true; draw(); }
+  });
+  onSubmit(form, async v => {
+    const s = read();
+    if (!s) throw new Error('ยอดไม่ถูกต้อง');
+    if (s.diff && !kind && (more || ask(s))) { draw(); throw new Error('กรุณาเลือกว่าส่วนต่างคืออะไร'); }
+    await change('syncDebt', { id, balance: s.v, kind, amount: parseNum(v.amount || ''), to: v.to, from: v.from, category: v.category }); dlg.close();
+  });
+}
 const canDraw = a => a.limit > 0 || /บัตร/.test(D.groups.find(g => g.id === a.groupId)?.name || '');
 function drawForm(id) {
   const a = acc(id);
@@ -1024,8 +1102,8 @@ function portsForm() {
 function accountMenu(id) {
   const a = acc(id), b = (act, label, cls = '') => `<button class="btn ${cls}" data-act="${act}" data-id="${id}">${label}</button>`;
   modal(a.name, `<p class="muted">${a.section === 'debt' ? 'ยอดค้าง' : a.section === 'invest' ? 'มูลค่า' : 'ยอดคงเหลือ'}</p><p class="num" style="font-size:28px;font-weight:600;margin-bottom:14px">฿${n2(a.balance)}</p>${a.section === 'invest' ? `<p class="small muted" style="margin:-8px 0 14px">${portInfo(a)}${a.gain ? `<br>กำไร/ขาดทุนสะสม ${gainText(a.gain)}` : ''}</p>` : ''}<div style="display:grid;gap:8px">
-    ${a.section === 'debt' ? b('pay', 'จ่ายหนี้', 'main') + (canDraw(a) ? b('draw', 'กดเงินสดจากบัตร') : '') : a.section === 'invest' ? b('balance', 'อัปเดตมูลค่าล่าสุด', 'main') + b('fund', 'เติมเงินเข้าพอร์ต') + b('withdraw', 'ถอนเงินออกจากพอร์ต') : ''}
-    ${a.section !== 'invest' ? b('spend', a.section === 'debt' ? 'จดรายการที่รูด/ใช้จากบัญชีนี้' : 'จดรายจ่ายจากบัญชีนี้') + b('balance', 'ปรับยอดให้ตรงกับจริง') : ''}${b('opening', 'ตั้งยอดเริ่มต้น')}${b('accTxs', 'ดูรายการทั้งหมด')}${b('editAccount', 'แก้ไขบัญชี')}${b('delAccount', 'ลบบัญชี', 'bad')}</div>`);
+    ${a.section === 'debt' ? b('pay', 'จ่ายหนี้', 'main') + (a.auto ? '' : b('sync', 'อัปเดตยอดหนี้')) + (canDraw(a) ? b('draw', 'กดเงินสดจากบัตร') : '') : a.section === 'invest' ? b('balance', 'อัปเดตมูลค่าล่าสุด', 'main') + b('fund', 'เติมเงินเข้าพอร์ต') + b('withdraw', 'ถอนเงินออกจากพอร์ต') : ''}
+    ${a.section !== 'invest' ? b('spend', a.section === 'debt' ? 'จดรายการที่รูด/ใช้จากบัญชีนี้' : 'จดรายจ่ายจากบัญชีนี้') + (a.section === 'debt' && !a.auto ? '' : b('balance', 'ปรับยอดให้ตรงกับจริง')) : ''}${b('opening', 'ตั้งยอดเริ่มต้น')}${b('accTxs', 'ดูรายการทั้งหมด')}${b('editAccount', 'แก้ไขบัญชี')}${b('delAccount', 'ลบบัญชี', 'bad')}</div>`);
 }
 function accountForm(groupId, a) {
   const g = D.groups.find(x => x.id === groupId) || { section: a.section }, debt = g.section === 'debt', v = a || {};
@@ -1065,7 +1143,7 @@ const ACT = {
   debtTab: id => { debtTab = id; render(); },
   month: by => { month = shiftMonth(month, +by); render(); }, day: d => { filter = { month: d, type: '', account: '', q: '' }; goTo('txs'); }, monthAdjust: () => { filter = { month, type: 'adjust', account: '', q: '' }; goTo('txs'); }, monthTxs: () => { filter = { month, type: '', account: '', q: '' }; goTo('txs'); },
   account: accountMenu, pay: payForm, bill: billForm, grabCats: grabForm, buffer: bufferForm,
-  markPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, paid: true }); dlg.close(); }), unmarkPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, undo: true }); dlg.close(); }), draw: drawForm, balance: balanceForm, ports: portsForm,
+  markPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, paid: true }); dlg.close(); }), unmarkPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, undo: true }); dlg.close(); }), draw: drawForm, balance: balanceForm, sync: syncForm, ports: portsForm, cat: key => { filter = { month, type: key.split('|')[0], cat: key, account: '', q: '' }; shown = 100; goTo('txs'); },
   theme: pick => { Theme.set(pick); render(); },
   spend: id => txForm({ type: 'expense', from: id }), fund: id => txForm({ type: 'transfer', to: id }), withdraw: id => txForm({ type: 'transfer', from: id, to: mainAccount() }),
   accTxs: id => { filter = { month: '', type: '', account: id, q: '' }; goTo('txs'); },
@@ -1085,6 +1163,7 @@ document.addEventListener('click', e => { const el = e.target.closest('[data-act
 document.addEventListener('change', e => {
   const k = e.target.dataset.change, v = e.target.value;
   if (k === 'year') { year = +v; render(); }
+  else if (k === 'intfor') { intFor = v; render(); }
   else if (k === 'main') { if (v) attempt(e.target, () => change('setDefaultAccount', v)); }
   else if (k) {
     filter[k.slice(1)] = v; shown = 100;
@@ -1093,7 +1172,7 @@ document.addEventListener('change', e => {
     $('#txlist').innerHTML = txList();
   }
 });
-document.addEventListener('input', e => { if (e.target.id === 'q') { filter.q = e.target.value; shown = 100; $('#txlist').innerHTML = txList(); } });
+document.addEventListener('input', e => { if (e.target.id === 'extra') { extraPay = e.target.value; $('#extraout').innerHTML = extraText(); } if (e.target.id === 'q') { filter.q = e.target.value; shown = 100; $('#txlist').innerHTML = txList(); } });
 document.addEventListener('pointermove', showTip); document.addEventListener('pointerdown', showTip);
 function showTip(e) {
   const el = e.target.closest?.('[data-tip]'), tip = $('#tip');
