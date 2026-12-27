@@ -376,7 +376,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.36'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.39'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -463,9 +463,9 @@ const niceMax = v => { if (v <= 0) return 1000; const p = 10 ** Math.floor(Math.
 const short = v => v >= 1e6 ? +(v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? +(v / 1e3).toFixed(1) + 'K' : String(v);
 const legend = () => `<div class="legend">${MAIN.map(t => `<span><i class="dot" style="--c:${TYPES[t].c}"></i>${TYPES[t].name}</span>`).join('')}</div>`;
 
-function yearChart(rows, w) {
+function yearChart(rows, w, { slots = 12, wide = 14, label = (r, i) => w < 460 ? i + 1 : MON[i], name = (r, i) => MONTHS[i], aria = 'กราฟรายรับและรายจ่ายรายเดือน ตัวเลขอยู่ในตารางด้านล่าง' } = {}) {
   const h = 250, L = 42, B = 24, T = 10, max = niceMax(Math.max(...rows.flatMap(r => MAIN.map(t => r[t]))));
-  const y = v => T + (h - T - B) * (1 - v / max), step = (w - L) / 12, bw = Math.min(14, (step - 8) / 3 - 2);
+  const y = v => T + (h - T - B) * (1 - v / max), step = (w - L) / slots, bw = Math.min(wide, (step - 8) / 3 - 2);
   let s = '';
   for (let i = 0; i <= 4; i++) { const v = max * i / 4; s += `<line x1="${L}" x2="${w}" y1="${y(v)}" y2="${y(v)}" stroke="${i ? 'var(--line)' : 'var(--axis)'}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${short(v)}</text>`; }
   rows.forEach((r, i) => {
@@ -475,10 +475,10 @@ function yearChart(rows, w) {
       const x = left + k * (bw + 2), top = Math.min(y(r[t]), y(0) - 1), q = Math.min(4, bw / 2, y(0) - top);
       s += `<path fill="${TYPES[t].c}" d="M${x} ${y(0)}V${top + q}q0 ${-q} ${q} ${-q}h${bw - 2 * q}q${q} 0 ${q} ${q}V${y(0)}z"/>`;
     });
-    s += `<text x="${x0 + step / 2}" y="${h - 6}" text-anchor="middle">${w < 460 ? i + 1 : MON[i]}</text>
-      <rect x="${x0}" y="0" width="${step}" height="${h}" fill="transparent" data-tip="${esc(`<b>${MONTHS[i]}</b><br>` + MAIN.map(t => `${TYPES[t].name} ฿${n2(r[t])}`).join('<br>') + (r.flow < 0 ? '' : `<br>กระแสเงินสด ฿${n2(r.flow)}`))}"/>`;
+    s += `<text x="${x0 + step / 2}" y="${h - 6}" text-anchor="middle">${label(r, i)}</text>
+      <rect x="${x0}" y="0" width="${step}" height="${h}" fill="transparent" data-tip="${esc(`<b>${name(r, i)}</b><br>` + MAIN.map(t => `${TYPES[t].name} ฿${n2(r[t])}`).join('<br>') + (r.income > r.expense ? `<br>เหลือจากที่หาได้ ฿${n2(Math.round((r.income - r.expense) * 100) / 100)}` : ''))}"/>`;
   });
-  return `<svg class="chart" viewBox="0 0 ${w} ${h}" height="${h}" role="img" aria-label="กราฟรายรับและรายจ่ายรายเดือน ตัวเลขอยู่ในตารางด้านล่าง">${s}</svg>`;
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" height="${h}" role="img" aria-label="${aria}">${s}</svg>`;
 }
 function donut(items, label, center = true) {
   const sum = items.reduce((n, i) => n + i.v, 0), R = 70, r = 46, C = 80;
@@ -502,7 +502,23 @@ const debtPaid = t => t.type === 'adjust' ? 0 : (isDebt(t.to) ? t.amount : 0) - 
 /** แยกให้เห็นว่าจ่ายหนี้เท่าไร และสร้างหนี้กลับมาเท่าไร (ดอกเบี้ยบ้านที่หักเงินเดือน หักออกจากยอดจ่าย ไม่ใช่การรูด) */
 const lent = t => t.type !== 'adjust' && isDebt(t.from) && t.source !== 'payroll' ? t.amount : 0;
 const repaid = t => debtPaid(t) + lent(t);
-const flowNote = (pay, lend) => [pay > 0 ? `หักจ่ายหนี้ ${n0(pay)}` : '', lend > 0 ? `รวมหนี้เพิ่ม ${n0(lend)}` : ''].filter(Boolean).join(' · ') || 'รับ − จ่าย';
+/** เงินในมือที่เปลี่ยนไป = เหลือจากที่หาได้ (รับ − จ่าย) + ได้จากหนี้ที่เพิ่ม (หรือ − ใช้ลดหนี้) แต่ละคู่คือ [เมื่อเป็นบวก, เมื่อเป็นลบ] */
+const FLOW_NAMES = [['เหลือจากที่หาได้', 'ใช้เกินที่หาได้'], ['ได้จากหนี้ที่เพิ่ม', 'ใช้ลดหนี้'], ['เงินในมือเพิ่มขึ้น', 'เงินในมือลดลง']];
+const flowNote = (earned, debt) => [[earned, 0], [-debt, 1]].filter(([v]) => Math.abs(v) >= 0.5).map(([v, k]) => `${FLOW_NAMES[k][v < 0 ? 1 : 0]} ${n0(Math.abs(v))}`).join('<br>');
+/**
+ * แถวของตาราง 3 เรื่องข้างบน: ทุกช่องติดลบ ใช้ชื่อฝั่งลบแล้วแสดงเป็นเลขบวก
+ * มีทั้งบวกและลบ: split = แยกเป็นสองแถวเลขบวก (หน้าแรกไม่แสดงเลขติดลบ) ไม่ split = แถวเดียว ใช้ชื่อตามยอดรวม วันที่ตรงข้ามติดลบ
+ */
+function flowLines(rows, names, split) {
+  const r2 = v => Math.round(v * 100) / 100, sets = [rows.map(r => r2(r.income - r.expense)), rows.map(r => r2(-r.debt)), rows.map(r => r2(r.income - r.expense - r.debt))];
+  return sets.flatMap((v, k) => {
+    const plus = v.some(x => x > 0), minus = v.some(x => x < 0), row = (name, vals) => ({ name, vals, sum: k === 2 });
+    if (!plus && !minus) return k === 1 ? [] : [row(names[k][0], v)];
+    if (!minus) return [row(names[k][0], v)];
+    if (!plus) return [row(names[k][1], v.map(x => -x || 0))];
+    return split ? [row(names[k][0], v.map(x => Math.max(0, x))), row(names[k][1], v.map(x => Math.max(0, -x)))] : v.reduce((a, b) => a + b, 0) < 0 ? [row(names[k][1], v.map(x => -x || 0))] : [row(names[k][0], v)];
+  });
+}
 function yearRows(y) {
   const rows = Array.from({ length: 12 }, () => ({ income: 0, expense: 0, debt: 0, pay: 0, lend: 0, flow: 0, any: false }));
   D.txs.forEach(t => { if (t.type !== 'adjust' && t.date.startsWith(y + '-')) { const r = rows[+t.date.slice(5, 7) - 1]; if (MAIN.includes(t.type)) r[t.type] += t.amount; r.debt += debtPaid(t); r.pay += repaid(t); r.lend += lent(t); r.any = true; } });
@@ -730,17 +746,75 @@ function extraText() {
   const cut = a => perDay(a, Math.min(v, a.balance)), list = intDebts().filter(a => a.balance > 0).sort((x, y) => cut(y) - cut(x)).slice(0, 3);
   return `<table class="cats" style="margin-top:8px"><tbody><tr><th>จ่ายเข้า</th><th class="r">ลดวันละ</th><th class="r">ลดเดือนละ</th></tr>${list.map(a => `<tr><td>${esc(a.name)} <span class="small muted">${a.rate}%${a.balance < v ? ` · ปิดได้ที่ ${n0(a.balance)}` : ''}</span></td><td class="r num income"><b>${cut(a).toFixed(2)}</b></td><td class="r num">${n0(cut(a) * 30)}</td></tr>`).join('')}</tbody></table>`;
 }
+// ---------- รายรับรายจ่าย รายวัน รายสัปดาห์ รายเดือน ----------
+/** ยอดสะสมของเดือนนี้ทีละวัน เริ่มวันที่ 1 หรือวันแรกที่จด (ถ้าเพิ่งเริ่มจดกลางเดือน) */
+function dayRows(txs, today) {
+  const used = txs.filter(t => (t.type === 'income' || t.type === 'expense') && t.date <= today), first = used.map(t => t.date).sort()[0] || today, m1 = today.slice(0, 8) + '01', out = [];
+  let income = 0, expense = 0;
+  for (let d = Date.parse(first > m1 ? first : m1); d <= Date.parse(today); d += 864e5) {
+    const day = new Date(d).toISOString().slice(0, 10), of = type => used.reduce((n, t) => t.type === type && t.date === day ? n + t.amount : n, 0), i = of('income'), e = of('expense');
+    income += i; expense += e;
+    out.push({ day, i, e, income: Math.round(income * 100) / 100, expense: Math.round(expense * 100) / 100 });
+  }
+  return out;
+}
+/** ยอดรวมต่อสัปดาห์ จันทร์ถึงอาทิตย์ ไม่เกิน 8 สัปดาห์ล่าสุด ตั้งแต่สัปดาห์แรกที่จด */
+function weekRows(txs, today) {
+  const monday = iso => { const d = Date.parse(iso); return d - (new Date(d).getUTCDay() + 6) % 7 * 864e5; }, iso = d => new Date(d).toISOString().slice(0, 10);
+  const used = txs.filter(t => (t.type === 'income' || t.type === 'expense') && t.date <= today), last = monday(today), first = Math.max(last - 49 * 864e5, monday(used.map(t => t.date).sort()[0] || today)), out = [];
+  for (let d = first; d <= last; d += 7 * 864e5) {
+    const from = iso(d), to = iso(d + 6 * 864e5), of = type => Math.round(used.reduce((n, t) => t.type === type && t.date >= from && t.date <= to ? n + t.amount : n, 0) * 100) / 100, income = of('income'), expense = of('expense');
+    out.push({ from, to, income, expense, flow: income - expense });
+  }
+  return out;
+}
+let flowTab = 'day';
+const FLOW_TABS = [['day', 'รายวัน'], ['week', 'รายสัปดาห์'], ['month', 'รายเดือน']];
+/** ปีเก่าดูได้เฉพาะรายเดือน เพราะรายวันและรายสัปดาห์คือช่วงปัจจุบัน */
+const flowNow = () => year === +D.today.slice(0, 4) ? flowTab : 'month';
+/** หน้าแรกไม่ใช้เลขติดลบ บอกเป็นคำแทน */
+const flowSay = (i, e) => { const v = Math.round((i - e) * 100) / 100; return !i && !e ? 'ยังไม่มีรายการ' : !v ? 'รับเท่ากับจ่าย' : v > 0 ? `รับมากกว่าจ่าย <b class="num income" style="font-size:20px">${n0(v)}</b>` : `จ่ายมากกว่ารับ <b class="num" style="font-size:20px">${n0(-v)}</b>`; };
+const weekText = r => { const [a, b] = [r.from, r.to].map(d => dateText(d).split(' ')); return a[1] === b[1] ? `${a[0]}–${b[0]} ${b[1]}` : `${a[0]} ${a[1]} – ${b[0]} ${b[1]}`; };
+function flowCard() {
+  const tab = flowNow(); let say = '';
+  if (tab === 'day') { const r = dayRows(D.txs, D.today).pop(); say = `<p>เดือนนี้${flowSay(r.income, r.expense)}</p>`; }
+  if (tab === 'week') { const w = weekRows(D.txs, D.today), r = w[w.length - 1], p = w[w.length - 2]; say = `<p>สัปดาห์นี้${flowSay(r.income, r.expense)}</p><p class="small muted">จันทร์–อาทิตย์ ${weekText(r)}${p ? ` · สัปดาห์ก่อน${flowSay(p.income, p.expense).replace(/ style="[^"]*"/, '')}` : ''}</p>`; }
+  const key = (t, dash) => `<span><i style="display:inline-block;width:18px;border-top:3px ${dash} ${TYPES[t].c};vertical-align:4px;margin-right:6px"></i>${TYPES[t].name}สะสม</span>`;
+  return `<section class="card"><div class="head"><h2>รายรับและรายจ่าย${tab === flowTab ? '' : 'รายเดือน'}</h2>${year === +D.today.slice(0, 4) ? `<div class="seg" style="--c:var(--fill);flex:1 1 250px;max-width:320px">${FLOW_TABS.map(([id, name]) => `<button data-act="flowTab" data-id="${id}" aria-pressed="${id === tab}">${name}</button>`).join('')}</div>` : ''}</div>
+    ${say}<div style="margin:6px 0">${tab === 'day' ? `<div class="legend">${key('income', 'solid')}${key('expense', 'dashed')}</div>` : legend()}</div><div id="ychart"></div></section>`;
+}
+function flowChart(w) {
+  const tab = flowNow();
+  return tab === 'day' ? dayChart(dayRows(D.txs, D.today), w) : tab === 'week' ? weekChart(weekRows(D.txs, D.today), w) : yearChart(yearRows(year), w);
+}
+/** เส้นเขียวเหนือเส้นแดง = มีเงินเหลือ พื้นระหว่างเส้นคือส่วนต่าง */
+function dayChart(rows, w) {
+  const h = 250, L = 42, R = 44, B = 24, T = 12, slots = Math.max(7, rows.length), max = niceMax(Math.max(...rows.map(r => Math.max(r.income, r.expense))));
+  const y = v => T + (h - T - B) * (1 - v / max), step = (w - L - R) / (slots - 1), x = i => L + step * i, last = rows.length - 1, start = Date.parse(rows[0].day);
+  let s = '';
+  for (let i = 0; i <= 4; i++) { const v = max * i / 4; s += `<line x1="${L}" x2="${w - R}" y1="${y(v)}" y2="${y(v)}" stroke="${i ? 'var(--line)' : 'var(--axis)'}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${short(v)}</text>`; }
+  const every = Math.max(1, Math.ceil(28 / step));
+  for (let i = 0; i < slots; i++) if (i % every === 0) s += `<text x="${x(i)}" y="${h - 6}" text-anchor="middle">${new Date(start + i * 864e5).getUTCDate()}</text>`;
+  for (let i = 0; i < last; i++) { const a = rows[i], b = rows[i + 1]; s += `<path d="M${x(i)} ${y(a.income)}L${x(i + 1)} ${y(b.income)}V${y(b.expense)}L${x(i)} ${y(a.expense)}z" fill="${TYPES[a.income + b.income >= a.expense + b.expense ? 'income' : 'expense'].c}" opacity=".12"/>`; }
+  MAIN.forEach(t => { s += `<path d="${rows.map((r, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(r[t]).toFixed(1)}`).join('')}" fill="none" stroke="${TYPES[t].c}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" ${t === 'expense' ? 'stroke-dasharray="9 6"' : ''}/><circle cx="${x(last)}" cy="${y(rows[last][t])}" r="4.5" fill="${TYPES[t].c}" stroke="var(--card)" stroke-width="2"/>`; });
+  let a = y(rows[last].income), b = y(rows[last].expense);
+  if (Math.abs(a - b) < 14) { const up = rows[last].income >= rows[last].expense, mid = Math.min((a + b) / 2, y(0) - 8); a = mid + (up ? -7 : 7); b = mid + (up ? 7 : -7); }
+  s += `<text x="${x(last) + 9}" y="${a + 4}">${short(Math.round(rows[last].income))}</text><text x="${x(last) + 9}" y="${b + 4}">${short(Math.round(rows[last].expense))}</text>`;
+  rows.forEach((r, i) => { s += `<g class="pt"><line x1="${x(i)}" x2="${x(i)}" y1="${T}" y2="${h - B}" stroke="var(--axis)"/><rect x="${x(i) - step / 2}" y="0" width="${step}" height="${h}" fill="transparent" data-tip="${esc(`<b>${WEEK[new Date(r.day).getUTCDay()]} ${dateText(r.day)}</b><br>วันนี้รับ ฿${n2(r.i)}<br>วันนี้จ่าย ฿${n2(r.e)}<br>สะสม รับ ${n0(r.income)} · จ่าย ${n0(r.expense)}`.replace(/วันนี้/g, r.day === D.today ? 'วันนี้' : ''))}"/></g>`; });
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" height="${h}" role="img" aria-label="กราฟเส้นสะสมเดือนนี้ รายรับ ${n0(rows[last].income)} รายจ่าย ${n0(rows[last].expense)} บาท">${s}</svg>`;
+}
+const weekChart = (rows, w) => yearChart(rows, w, { slots: Math.max(4, rows.length), wide: 22, label: r => w < 460 && rows.length > 5 ? +r.from.slice(8) : weekText(r), name: r => `จ.–อา. ${weekText(r)}`, aria: 'กราฟรายรับและรายจ่ายรายสัปดาห์ จันทร์ถึงอาทิตย์' });
 function homeView() {
   const rows = yearRows(year), active = rows.filter(r => r.any).length || 1, sum = k => rows.reduce((n, r) => n + r[k], 0);
   const years = [...new Set([+D.today.slice(0, 4), year, ...D.txs.map(t => +t.date.slice(0, 4))])].sort((a, b) => b - a);
   const inYear = D.txs.filter(t => t.date.startsWith(year + '-'));
-  const kpi = (k, name) => `<div class="kpi" style="--c:var(--${k})"><span class="small muted">${name}เฉลี่ย/เดือน</span><b class="num">${n0(sum(k) / active)}</b><span class="small muted">ทั้งปี ${n0(sum(k))}${k === 'flow' ? `<br>${flowNote(sum('pay'), sum('lend'))}` : ''}</span></div>`;
+  const kpi = (k, name) => `<div class="kpi" style="--c:var(--${k})"><span class="small muted">${name}เฉลี่ย/เดือน</span><b class="num">${n0(sum(k) / active)}</b><span class="small muted">ทั้งปี ${n0(sum(k))}${k === 'flow' ? `<br>${flowNote(sum('income') - sum('expense'), sum('debt'))}` : ''}</span></div>`;
   const share = MAIN.map(t => ({ name: TYPES[t].name, v: sum(t), c: TYPES[t].c })).filter(i => i.v > 0);
   return `<div class="stack">${heroCard()}<div class="g2">${moveCard()}${shareCard()}</div>
     <div class="head" style="margin:8px 0 0"><h2 style="font-size:19px">ภาพรวมทั้งปี</h2><select data-change="year" aria-label="เลือกปี" style="width:130px">${years.map(y => `<option value="${y}" ${y === year ? 'selected' : ''}>ปี ${y + 543}</option>`).join('')}</select></div>
-    <div class="g4 ${sum('flow') < 0 ? 'two' : 'three'}">${kpi('income', 'รายรับ')}${kpi('expense', 'รายจ่าย')}${sum('flow') < 0 ? '' : kpi('flow', 'กระแสเงินสด')}</div>
+    <div class="g4 ${sum('flow') < 0 ? 'two' : 'three'}">${kpi('income', 'รายรับ')}${kpi('expense', 'รายจ่าย')}${sum('flow') < 0 ? '' : kpi('flow', 'เงินในมือเพิ่ม')}</div>
     ${!share.length ? `<section class="card empty">ยังไม่มีรายการในปีนี้<br><br><button class="btn main" data-act="newTx">จดรายการแรก</button></section>` : `
-    <div class="g2"><section class="card"><div class="head"><h2>รายรับและรายจ่ายรายเดือน</h2>${legend()}</div><div id="ychart"></div></section>
+    <div class="g2">${flowCard()}
       <section class="card"><h2>สัดส่วนทั้งปี</h2>${donut(share, 'สัดส่วนรายรับและรายจ่าย', false)}<table class="cats"><tbody>${share.map(i => `<tr><td><i class="dot" style="--c:${i.c}"></i>${i.name}</td><td class="r num">${n0(i.v)}</td></tr>`).join('')}</tbody></table></section></div>
     <div class="half pair">${MAIN.map(t => { const top = Object.entries(sumBy(inYear.filter(x => x.type === t), x => x.category)).sort((a, b) => b[1] - a[1]).slice(0, 10); return `<section class="card"><h2 style="margin-bottom:8px">Top 10 ${TYPES[t].name}</h2>${top.length ? hbars(top, TYPES[t].c) : '<p class="empty">ยังไม่มี</p>'}</section>`; }).join('')}</div>
     <section class="card"><div class="head"><h2>รายละเอียดต่อเดือน</h2><span class="small muted">สีเข้ม = ยอดมาก</span></div>${heatTable(rows, inYear, active)}</section>`}</div>`;
@@ -760,16 +834,17 @@ function heatTable(rows, txs, active, { head = MON, at = x => +x.date.slice(5, 7
   const cell = (v, max, rgb) => `<td class="r num" ${v > 0 && rgb ? `style="background:rgba(${rgb},${(0.08 + 0.42 * v / max).toFixed(2)})"` : ''}>${v ? fmt(v) : ''}</td>`;
   const line = (name, vals, rgb, cls = '') => { const s = vals.reduce((a, b) => a + b, 0), max = Math.max(...vals); return { s, max, html: m => `<tr class="${cls}"><td title="${esc(name)}">${esc(name)}</td>${vals.map(v => cell(v, m || max, rgb)).join('')}<td class="r num"><b>${fmt(Math.round(s * 100) / 100)}</b></td>${daily ? '' : `<td class="r num">${n0(s / active)}</td>`}</tr>` }; };
   const sec = (title, soft) => `<tr class="sec" style="--s:${soft}"><th style="background:${soft}">${title}</th>${head.map(m => `<th class="r">${m}</th>`).join('')}<th class="r">รวม</th>${daily ? '' : '<th class="r">เฉลี่ย</th>'}</tr>`;
-  let h = sec('ภาพรวม', 'var(--flow-soft)') + MAIN.map(t => line(TYPES[t].name, rows.map(r => r[t]), TYPES[t].rgb).html()).join('') + (rows.some(r => r.pay) ? line('จ่ายหนี้', rows.map(r => r.pay), '91,102,118').html() : '') + (rows.some(r => r.lend) ? line('หนี้เพิ่ม', rows.map(r => r.lend), '91,102,118').html() : '') + (!daily && rows.some(r => r.flow < 0) ? '' : line('กระแสเงินสด', rows.map(r => r.flow), '185,131,0', 'sum').html());
+  const flows = flowLines(rows, FLOW_NAMES, !daily), minus = flows.some(f => f.vals.some(v => v < 0));
+  let h = sec('ภาพรวม', 'var(--flow-soft)') + MAIN.map(t => line(TYPES[t].name, rows.map(r => r[t]), TYPES[t].rgb).html()).join('') + (rows.some(r => r.pay) ? line('จ่ายหนี้', rows.map(r => r.pay), '91,102,118').html() : '') + (rows.some(r => r.lend) ? line('หนี้เพิ่ม', rows.map(r => r.lend), '91,102,118').html() : '') + flows.map(f => line(f.name, f.vals, f.sum ? '185,131,0' : '', f.sum ? 'sum' : '').html()).join('');
   MAIN.forEach(t => {
     const by = {};
     txs.filter(x => x.type === t).forEach(x => { (by[x.category] = by[x.category] || Array(rows.length).fill(0))[at(x)] += x.amount; });
     const lines = Object.entries(by).map(([k, v]) => line(k, v, TYPES[t].rgb)).sort((a, b) => b.s - a.s);
     if (lines.length) { const max = Math.max(...lines.map(l => l.max)); h += sec(TYPES[t].name, TYPES[t].s) + lines.map(l => l.html(max)).join(''); }
   });
-  return `<div class="scroll"><table class="heat"><tbody>${h}</tbody></table></div>`;
+  return `<div class="scroll"><table class="heat"><tbody>${h}</tbody></table></div><p class="small muted" style="margin-top:8px">เงินในมือ = เหลือจากที่หาได้ + ได้จากหนี้ที่เพิ่ม − ใช้ลดหนี้${minus ? ' · ติดลบ = ตรงข้ามกับชื่อแถว' : ''}</p>`;
 }
-// หน้าแรกไม่แสดงยอดติดลบ (เจ้าของขอไว้): กระแสเงินสดที่ติดลบดูได้ที่หน้ารายเดือน
+// หน้าแรกไม่แสดงยอดติดลบ (เจ้าของขอไว้): เดือนที่ติดลบใช้ชื่อแถวฝั่งลบแทน (flowLines)
 /** ปรับยอดของเงินและหนี้ (ไม่รวมพอร์ตลงทุน) = เงินที่ไม่มีที่มา: หนี้เพิ่มเองนับเป็นเงินหาย */
 function unexplained(list) {
   const v = list.filter(t => t.type === 'adjust' && acc(t.to) && acc(t.to).section !== 'invest').map(t => isDebt(t.to) ? -t.amount : t.amount);
@@ -836,16 +911,16 @@ function planText() {
 function heroesCard(list) {
   const isGrab = t => D.grab.income.some(c => c.name === t.category), g = grabStats(list), ports = open('invest');
   const got = re => list.reduce((n, t) => t.type === 'income' && t.source !== 'payroll' && !isGrab(t) && re.test(t.category) ? n + t.amount : n, 0);
-  const marks = list.filter(t => t.type === 'adjust' && acc(t.to)?.section === 'invest');
+  const marks = list.filter(t => traded(t) && acc(t.to)?.section === 'invest');
   const rows = [['💼', 'เงินเดือน', got(/เงินเดือน|salary/i), ''],
-    ['📈', 'Forex', got(/forex|fx|เทรด|trad|กำไรลงทุน|cxm/i) + marks.reduce((n, t) => n + t.amount, 0), ports.length && !marks.length ? 'ยังไม่ได้อัปเดตมูลค่าพอร์ตเดือนนี้' : ''],
+    ['📈', 'Forex', got(/forex|fx|เทรด|trad|กำไรลงทุน|cxm/i) + marks.reduce((n, t) => n + t.amount, 0), ports.length && !marks.length && !(portAuto() && D.ports.day.startsWith(month)) ? 'ยังไม่ได้อัปเดตมูลค่าพอร์ตเดือนนี้' : ''],
     ['🚗', 'Grab', g.got - g.cost, g.cost ? 'หลังหักต้นทุน' : '']];
   const now = month === D.today.slice(0, 7), sum = rows.reduce((n, r) => n + r[2], 0), max = Math.max(1, ...rows.map(r => r[2]));
   if (!now && !rows.some(r => r[2])) return '';
   const debts = open('debt').filter(a => a.balance > 0 && !a.auto), monthly = a => a.need || a.lastPaid || a.minPay || 0;
   const need = debts.reduce((n, a) => n + monthly(a), 0), miss = debts.filter(a => !monthly(a)).length, pct = need ? Math.max(0, sum / need * 100) : 0;
   const track = (w, c) => `<div style="height:8px;border-radius:4px;background:var(--line);overflow:hidden"><i style="display:block;height:100%;width:${Math.min(100, Math.max(0, w))}%;background:var(--${c})"></i></div>`;
-  return `<section class="card"><div class="head"><h2>3 ทหารเสือปลดหนี้</h2>${now && ports.length ? `<button class="btn sm" data-act="ports">อัปเดตพอร์ต</button>` : ''}</div>
+  return `<section class="card"><div class="head"><h2>3 ทหารเสือปลดหนี้</h2>${now && ports.length ? `<button class="btn sm" data-act="${portAuto() ? 'portSync' : 'ports'}">อัปเดตพอร์ต</button>` : ''}</div>
     ${rows.map(([i, name, v, note]) => `<div style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:12px;margin-bottom:5px"><span>${i} ${name}${note ? ` <span class="small muted">${note}</span>` : ''}</span><b class="num">${minus(v)}</b></div>${track(v / max * 100, 'blue')}</div>`).join('')}
     <div style="border-top:1px solid var(--line);margin-top:16px;padding-top:12px"><div style="display:flex;justify-content:space-between;gap:12px"><b>รวมหาได้</b><b class="num" style="font-size:20px">${minus(sum)}</b></div>
     ${now && need ? `<div style="display:flex;justify-content:space-between;gap:12px;margin:6px 0 8px"><span>หนี้ที่ต้องจ่ายต่อเดือน</span><b class="num">${n0(need)}</b></div>${track(pct, 'income')}<p style="margin-top:8px">${pct >= 100 ? `<b class="income">✓ ครอบคลุมหนี้ทั้งเดือนแล้ว</b> เหลือ ${n0(sum - need)}` : `ครอบคลุม <b>${Math.floor(pct)}%</b> · หาเพิ่มอีก <b class="num">${n0(need - sum)}</b>`}</p>` : ''}
@@ -854,9 +929,9 @@ function heroesCard(list) {
 function monthView() {
   const list = D.txs.filter(t => t.date.startsWith(month)), sum = k => list.reduce((n, t) => t.type === k ? n + t.amount : n, 0);
   const v = { income: sum('income'), expense: sum('expense') }; const paid = list.reduce((n, t) => n + debtPaid(t), 0); v.flow = v.income - v.expense - paid;
-  const kpi = (k, name) => `<div class="kpi" style="--c:var(--${k})"><span class="small muted">${name}</span><b class="num">${n2(v[k])}</b>${k === 'flow' ? `<span class="small muted">${flowNote(list.reduce((n, t) => n + repaid(t), 0), list.reduce((n, t) => n + lent(t), 0))}</span>` : ''}</div>`;
+  const kpi = (k, name) => `<div class="kpi" style="--c:var(--${k})"><span class="small muted">${name}</span><b class="num">${n2(k === 'flow' ? Math.abs(v[k]) : v[k])}</b>${k === 'flow' ? `<span class="small muted">${flowNote(v.income - v.expense, paid)}</span>` : ''}</div>`;
   return `<div class="stack"><div class="head" style="margin:0"><h2 style="font-size:19px">สรุปรายเดือน</h2><div class="month"><button class="icon" data-act="month" data-id="-1" aria-label="เดือนก่อน">‹</button><b>${monthText(month)}</b><button class="icon" data-act="month" data-id="1" aria-label="เดือนถัดไป">›</button></div></div>
-    <div class="g4 three">${MAIN.map(t => kpi(t, TYPES[t].name)).join('')}${kpi('flow', 'คงเหลือ')}</div>
+    <div class="g4 three">${MAIN.map(t => kpi(t, TYPES[t].name)).join('')}${kpi('flow', FLOW_NAMES[2][v.flow < 0 ? 1 : 0])}</div>
     ${heroesCard(list)}
     <div class="half pair">${MAIN.map(t => {
       const cats = Object.entries(sumBy(list.filter(x => x.type === t), x => x.category)).sort((a, b) => b[1] - a[1]);
@@ -926,11 +1001,16 @@ function accountRows(list) {
   const rows = (fold ? list.filter(a => a.balance) : list).map(accountRow).join('');
   return rows + (fold ? `<details class="zero"><summary>ยอด 0 · ${zero.map(a => esc(a.name)).join(', ')}</summary>${zero.map(accountRow).join('')}</details>` : '');
 }
+function portSyncBar() {
+  const p = D.ports, when = p.day ? ` · ล่าสุด ${dateText(p.day).replace(/ \d{4}$/, '')}` : '';
+  return `<button class="btn main" style="width:100%;margin-top:8px" data-act="portSync">ดึงยอดจาก SK Master</button>
+    <p class="small muted" style="margin-top:8px">${p.error ? `<span class="expense">ดึงไม่สำเร็จ: ${esc(p.error)}</span>` : 'ดึงเองทุกเช้า'}${when} · <button class="link" data-act="ports">ใส่ยอดเอง</button></p>`;
+}
 function sectionCard(s) {
     const info = SECTIONS[s], list = open(s).sort((a, b) => b.balance - a.balance), sumOf = g => list.reduce((n, a) => a.groupId === g.id ? n + a.balance : n, 0), used = g => list.some(a => a.groupId === g.id),
       groups = D.groups.filter(g => g.section === s).sort((x, y) => used(y) - used(x) || sumOf(y) - sumOf(x)), lost = list.filter(a => !groups.some(g => g.id === a.groupId));
     return `<section class="card sechead" style="--c:${info.c}"><div class="head" style="margin-bottom:4px"><h2>${info.name}</h2><b class="num" style="font-size:18px">${n2(total(s))}</b></div>
-      ${s === 'invest' && list.length ? '<button class="btn main" style="width:100%;margin-top:8px" data-act="ports">อัปเดตพอร์ต</button>' : ''}
+      ${s !== 'invest' || !list.length ? '' : portAuto() ? portSyncBar() : '<button class="btn main" style="width:100%;margin-top:8px" data-act="ports">อัปเดตพอร์ต</button>'}
       ${groups.map(g => { const inside = list.filter(a => a.groupId === g.id); return `<div class="group" style="--g:${groupColor(g)}"><div class="gh"><i class="dot" style="--c:var(--g)"></i><h3>${esc(g.name)}</h3><button class="icon" data-act="editGroup" data-id="${g.id}" aria-label="แก้ไขหมวด ${esc(g.name)}">⋯</button><button class="icon" data-act="newAccount" data-id="${g.id}" aria-label="เพิ่มบัญชีใน ${esc(g.name)}">+</button>${inside.length ? `<b class="num">${n2(sumOf(g))}</b>` : ''}</div>${accountRows(inside)}</div>`; }).join('')}
       ${lost.length ? `<div class="group"><div class="gh"><h3>ไม่มีหมวด</h3></div>${accountRows(lost)}</div>` : ''}
       <button class="btn sm" style="margin-top:12px" data-act="newGroup" data-id="${s}">+ เพิ่มหมวด</button></section>`;
@@ -969,7 +1049,7 @@ function render() {
     onSubmit($('#tg'), v => change('saveTelegram', v));
   }
 }
-function drawChart() { const it = $('#ichart'); if (it) it.innerHTML = lineChart(intSeries(), Math.max(280, it.clientWidth), { name: 'ดอกเบี้ยต่อวัน', floor: 1, fmt: v => String(+v.toFixed(2)) }); const line = $('#wchart'); if (line) line.innerHTML = lineChart(worthSeries(), Math.max(280, line.clientWidth)); const el = $('#ychart'); if (el) el.innerHTML = yearChart(yearRows(year), Math.max(300, el.clientWidth)); }
+function drawChart() { const it = $('#ichart'); if (it) it.innerHTML = lineChart(intSeries(), Math.max(280, it.clientWidth), { name: 'ดอกเบี้ยต่อวัน', floor: 1, fmt: v => String(+v.toFixed(2)) }); const line = $('#wchart'); if (line) line.innerHTML = lineChart(worthSeries(), Math.max(280, line.clientWidth)); const el = $('#ychart'); if (el) el.innerHTML = flowChart(Math.max(300, el.clientWidth)); }
 let resizeTimer; addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawChart, 150); });
 
 // ---------- หน้าต่าง ----------
@@ -1124,12 +1204,15 @@ function balanceForm(id) {
     <p class="small muted">${inv ? 'ส่วนต่างจะนับเป็นกำไร/ขาดทุนของพอร์ต' : 'ส่วนต่างจะบันทึกเป็นรายการปรับยอด'} ไม่นับเป็นรายรับหรือรายจ่าย</p><div class="row">${dateField()}<label class="f">รายละเอียด<input name="note" maxlength="200"></label></div>${footer('บันทึก')}</form>`);
   onSubmit($('form', dlg), async v => { await change('setBalance', { ...v, id, balance: parseNum(v.balance) }); dlg.close(); });
 }
+/** ผลเทรดของพอร์ต: ไม่นับการตั้งยอดครั้งแรกและเรทเงินบาทที่เปลี่ยน */
+const traded = t => t.type === 'adjust' && t.source !== 'sync-base' && t.source !== 'sync-rate';
+const portAuto = () => Boolean(D.ports && D.ports.ids.length);
 /** กำไรเดือนนี้และวันที่อัปเดตล่าสุดของพอร์ต */
 function portInfo(a) {
-  const marks = D.txs.filter(t => t.type === 'adjust' && t.to === a.id), last = marks.map(t => t.date).sort().pop();
+  const auto = portAuto() && D.ports.ids.includes(a.id) ? D.ports.day : '', marks = D.txs.filter(t => traded(t) && t.to === a.id), last = [auto, ...marks.map(t => t.date)].sort().pop();
   if (!last) return 'ยังไม่เคยอัปเดตมูลค่า';
   const now = marks.filter(t => t.date.startsWith(D.today.slice(0, 7))), v = Math.round(now.reduce((n, t) => n + t.amount, 0) * 100) / 100;
-  return `${now.length ? `${v < 0 ? 'ขาดทุน' : 'กำไร'}เดือนนี้ ${gainText(v)}` : 'เดือนนี้ยังไม่อัปเดต'} · ล่าสุด ${dateText(last).replace(/ \d{4}$/, '')}`;
+  return `${now.length || auto.startsWith(D.today.slice(0, 7)) ? `${v < 0 ? 'ขาดทุน' : 'กำไร'}เดือนนี้ ${gainText(v)}` : 'เดือนนี้ยังไม่อัปเดต'} · ล่าสุด ${dateText(last).replace(/ \d{4}$/, '')}`;
 }
 const gainText = v => (v > 0 ? '+' : v < 0 ? '−' : '') + n2(Math.abs(v));
 /** ใส่มูลค่าทุกพอร์ตในหน้าเดียว เห็นกำไร/ขาดทุนก่อนบันทึก เว้นว่าง = ไม่เปลี่ยน */
@@ -1195,10 +1278,17 @@ const ACT = {
   opening: openingForm, toOpening: (id, el) => attempt(el, async () => { await change('adjustToOpening', id); dlg.close(); }),
   delTx: id => { const t = D.txs.find(x => x.id === id); confirmBox('ลบรายการนี้?', `${t.category || TYPES[t.type].name} ฿${n2(t.amount)} วันที่ ${dateText(t.date)} ${t.note} ยอดบัญชีจะคำนวณใหม่`, 'ลบ', () => change('deleteTx', id)); },
   more: () => { shown += 200; $('#txlist').innerHTML = txList(); },
-  debtTab: id => { debtTab = id; render(); }, cutGroup: id => { cutGroup = id; render(); }, cutDay: id => { cutDay = id === D.today ? '' : id; render(); scrollTo(0, 0); },
+  debtTab: id => { debtTab = id; render(); }, flowTab: id => { flowTab = id; render(); }, cutGroup: id => { cutGroup = id; render(); }, cutDay: id => { cutDay = id === D.today ? '' : id; render(); scrollTo(0, 0); },
   month: by => { month = shiftMonth(month, +by); render(); }, day: d => { filter = { month: d, type: '', account: '', q: '' }; goTo('txs'); }, monthAdjust: () => { filter = { month, type: 'adjust', account: '', q: '' }; goTo('txs'); }, monthTxs: () => { filter = { month, type: '', account: '', q: '' }; goTo('txs'); },
   account: accountMenu, pay: payForm, bill: billForm, grabCats: grabForm, buffer: bufferForm,
-  markPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, paid: true }); dlg.close(); }), unmarkPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, undo: true }); dlg.close(); }), draw: drawForm, balance: balanceForm, sync: syncForm, ports: portsForm, cat: key => { filter = { month, type: key.split('|')[0], cat: key, account: '', q: '' }; shown = 100; goTo('txs'); },
+  markPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, paid: true }); dlg.close(); }), unmarkPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, undo: true }); dlg.close(); }), draw: drawForm, balance: balanceForm, sync: syncForm, ports: portsForm,
+  portSync: (id, el) => attempt(el, async () => {
+    toast('กำลังดึงยอด อาจใช้เวลาครึ่งนาที');
+    try { await change('syncPorts'); } catch (e) {
+      if (!/ผิดปกติ/.test(e.message)) throw e;
+      confirmBox('ยอดเปลี่ยนมากผิดปกติ', e.message.replace(/^.*?: /, '') + ' ถ้าเพิ่งฝากหรือถอน ให้จดเป็นโอนก่อนแล้วกดใหม่', 'ใช้ยอดนี้เลย', () => change('syncPorts', true));
+    }
+  }), cat: key => { filter = { month, type: key.split('|')[0], cat: key, account: '', q: '' }; shown = 100; goTo('txs'); },
   theme: pick => { Theme.set(pick); render(); },
   spend: id => txForm({ type: 'expense', from: id }), fund: id => txForm({ type: 'transfer', to: id }), withdraw: id => txForm({ type: 'transfer', from: id, to: mainAccount() }),
   accTxs: id => { filter = { month: '', type: '', account: id, q: '' }; goTo('txs'); },
