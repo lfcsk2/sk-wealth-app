@@ -247,7 +247,7 @@ table.heat tr.sum td { font-weight: 600; }
 .item .m small { display: block; color: var(--ink2); font-size: 13px; }
 .item .e { text-align: right; } .item .e small { display: block; font-size: 13px; color: var(--ink2); }
 .tag { width: 5px; align-self: stretch; border-radius: 3px; background: var(--c); }
-.day { font-size: 13px; font-weight: 600; color: var(--ink2); padding: 14px 6px 4px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; } .day .sum { display: flex; gap: 12px; margin-left: auto; } .day .sum b { font-size: 16px; }
+.day { font-size: 13px; font-weight: 600; color: var(--ink); background: var(--lend); border-radius: 8px; padding: 8px 6px 8px 12px; margin: 16px 0 2px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; } .day .sum { display: flex; gap: 12px; margin-left: auto; } .day .sum b { font-size: 18px; font-weight: 700; } .day:first-child { margin-top: 4px; }
 .group { --g: #9aa3b0; margin-top: 12px; border-radius: 12px; overflow: hidden; background: var(--page); background: color-mix(in srgb, var(--g) 8%, var(--card)); border: 1px solid color-mix(in srgb, var(--g) 30%, var(--card)); }
 .group .gh { display: flex; align-items: center; gap: 4px; padding: 6px 12px; min-height: 48px; background: color-mix(in srgb, var(--g) 20%, var(--card)); }
 .group .gh { gap: 2px; } .group .gh .dot { margin-right: 6px; flex: none; } .group .gh .icon { color: var(--ink); min-width: 34px; width: 34px; padding: 0; } .group .gh b { font-size: 17px; margin-left: 6px; }
@@ -376,7 +376,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.41'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.42'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -973,7 +973,7 @@ function txList() {
   // รวมจากทุกรายการที่ตรงตัวกรอง ไม่ใช่เฉพาะที่แสดงอยู่ ยอดของวันจึงไม่ขาดเมื่อยังไม่กด "แสดงเพิ่ม"
   const days = {};
   for (const t of list) if (t.type === 'income' || t.type === 'expense') { const d = days[t.date] ||= {}; d[t.type] = (d[t.type] || 0) + t.amount; }
-  const daySum = date => { const d = days[date]; return d ? `<span class="sum">${['income', 'expense'].filter(k => d[k]).map(k => `<span>${type ? 'รวมทั้งวัน' : k === 'income' ? 'รับ' : 'จ่าย'} <b class="num ${k}">${n2(Math.round(d[k] * 100) / 100)}</b></span>`).join('')}</span>` : ''; };
+  const daySum = date => { const d = days[date]; return d ? `<span class="sum">${['income', 'expense'].filter(k => d[k]).map(k => `<span>${type ? 'รวมทั้งวัน' : k === 'income' ? 'รับ' : 'จ่าย'} <b class="num ${type ? '' : k}">${n2(Math.round(d[k] * 100) / 100)}</b></span>`).join('')}</span>` : ''; };
   return `${top}<div class="list">` + list.slice(0, shown).map(t => {
     const day = t.date !== last ? `<div class="day"><span>${dateText(t.date)}</span>${daySum(t.date)}</div>` : ''; last = t.date;
     return `${day}<button class="item" data-act="editTx" data-id="${t.id}"><i class="tag" style="--c:${TYPES[t.type].c}"></i><span class="m">${esc(t.category || TYPES[t.type].name)}${t.note ? ` <span class="muted">· ${esc(t.note)}</span>` : ''}<small>${esc(flowText(t))}</small></span><span class="pill" style="--s:${TYPES[t.type].s}">${TYPES[t.type].name}</span><span class="e num ${t.type}"><b>${signed(t)}</b></span></button>`;
