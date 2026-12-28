@@ -207,7 +207,7 @@ form { display: grid; gap: 14px; }
 .hero { background: var(--hero); color: #fff; border-radius: 16px; padding: 22px 24px; display: grid; gap: 18px; }
 .hero p, .hero dt { color: #d5e4f2; } .hero .total { color: #fff; font-size: 40px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 .hero dl { margin: 0; display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid rgba(255, 255, 255, .2); padding-top: 16px; }
-.hero dt { font-size: 13px; } .hero dd { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.hero .wait { border: 0; border-radius: 10px; padding: 10px 12px; background: rgba(255, 255, 255, .14); color: #fff; text-align: left; width: 100%; } .day.later { background: var(--soon); } .hero dt { font-size: 13px; } .hero dd { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
 @media (min-width: 860px) { .hero dl { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
 /* กราฟ */
@@ -376,7 +376,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.42'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.43'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -573,11 +573,18 @@ function lineChart(pts, w, { name = 'ทรัพย์สินรวม', floo
   });
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" height="${h}" role="img" aria-label="กราฟเส้น${name} ${pts.length} วันล่าสุด วันนี้ ${n2(pts[end].v)} บาท">${s}</svg>`;
 }
+/** รายการลงวันล่วงหน้า: เซิร์ฟเวอร์แยกมาให้ ยังไม่นับในยอดใด ๆ จนถึงวันนั้น */
+const later = t => t.date > D.today, allTxs = () => D.txs.concat(D.wait || []), WAIT = { income: 'รอเข้า', expense: 'รอจ่าย', transfer: 'รอโอน', adjust: 'รอถึงวัน' };
+function waitText(list = D.wait || []) {
+  const inc = list.filter(t => t.type === 'income'), use = inc.length ? inc : list, days = [...new Set(use.map(t => t.date))].sort();
+  if (!list.length) return '';
+  return (inc.length ? `รอเข้า ${n2(Math.round(inc.reduce((n, t) => n + t.amount, 0) * 100) / 100)}` : `มี ${list.length} รายการล่วงหน้า`) + ` · ${dateText(days[0]).replace(/ \d{4}$/, '')}${days.length > 1 ? ` และอีก ${days.length - 1} วัน` : ''}`;
+}
 function heroCard() {
   const now = D.today.slice(0, 7), month = k => D.txs.reduce((n, t) => t.type === k && t.date.startsWith(now) ? n + t.amount : n, 0);
   const stat = (name, v) => `<div><dt>${name}</dt><dd class="num">${n2(v)}</dd></div>`;
   return `<section class="hero"><div><p>ทรัพย์สินรวม</p><p class="total num">${baht(total('asset') + total('invest'))}</p></div>
-    <dl>${stat('สินทรัพย์', total('asset'))}${stat('การลงทุน', total('invest'))}${stat('รายรับเดือนนี้', month('income'))}${stat('รายจ่ายเดือนนี้', month('expense'))}</dl></section>`;
+    <dl>${stat('สินทรัพย์', total('asset'))}${stat('การลงทุน', total('invest'))}${stat('รายรับเดือนนี้', month('income'))}${stat('รายจ่ายเดือนนี้', month('expense'))}</dl>${waitText() ? `<button class="wait" data-act="waiting">⏳ ${waitText()} <span class="small">(ยังไม่นับในยอด)</span></button>` : ''}</section>`;
 }
 function shareCard() {
   const all = D.groups.filter(g => g.section !== 'debt').map(g => ({ name: g.name, c: groupColor(g), v: open().filter(a => a.groupId === g.id).reduce((n, a) => n + a.balance, 0) }));
@@ -901,7 +908,7 @@ function bufferForm() {
 function planText() {
   const p = D.plan, since = new Date(new Date(D.today) - 30 * 864e5).toISOString().slice(0, 10), g = grabStats(D.txs.filter(t => t.date > since));
   if (!p.need) return '';
-  return `<p style="margin-top:10px">มีเงินสดและธนาคาร <b class="num">${n0(p.have)}</b></p>${p.short
+  return `<p style="margin-top:10px">มีเงินสดและธนาคาร <b class="num">${n0(p.have)}</b></p>${(D.wait || []).some(t => t.type === 'income') ? `<p class="small muted">ยังไม่รวมที่${waitText()}</p>` : ''}${p.short
     ? `<p>ต้องหาเพิ่ม <b class="num">${n0(p.short)}</b> · วันละ <b class="num">${n0(p.perDay)}</b></p>${g.work ? `<p class="small muted">Grab ได้จริงเฉลี่ยวันละ ${minus(Math.round(g.avg))}</p>` : ''}${open('debt').some(a => a.limit > 0) ? `<p>วงเงินสำรอง <b class="num">${n0(bufferCards().reduce((n, a) => n + a.limit - a.balance, 0))}</b> <button class="btn sm" style="margin-left:8px" data-act="buffer">เลือกบัตร</button></p><p class="small muted">พื้นฟ้า = ต้องใช้วงเงิน หนี้จะเพิ่มและมีดอกเบี้ย</p>` : ''}`
     : '<p class="income"><b>✓ เงินพอจ่าย</b></p>'}`;
 }
@@ -934,6 +941,7 @@ function monthView() {
   const kpi = (k, name) => `<div class="kpi" style="--c:var(--${k})"><span class="small muted">${name}</span><b class="num">${n2(k === 'flow' ? Math.abs(v[k]) : v[k])}</b>${k === 'flow' ? `<span class="small muted">${flowNote(v.income - v.expense, paid)}</span>` : ''}</div>`;
   return `<div class="stack"><div class="head" style="margin:0"><h2 style="font-size:19px">สรุปรายเดือน</h2><div class="month"><button class="icon" data-act="month" data-id="-1" aria-label="เดือนก่อน">‹</button><b>${monthText(month)}</b><button class="icon" data-act="month" data-id="1" aria-label="เดือนถัดไป">›</button></div></div>
     <div class="g4 three">${MAIN.map(t => kpi(t, TYPES[t].name)).join('')}${kpi('flow', FLOW_NAMES[2][v.flow < 0 ? 1 : 0])}</div>
+    ${(w => w ? `<p class="small muted">⏳ ${w} (ยังไม่นับในหน้านี้)</p>` : '')(waitText((D.wait || []).filter(t => t.date.startsWith(month))))}
     ${heroesCard(list)}
     <div class="half pair">${MAIN.map(t => {
       const cats = Object.entries(sumBy(list.filter(x => x.type === t), x => x.category)).sort((a, b) => b[1] - a[1]);
@@ -960,27 +968,27 @@ function catOptions() {
 }
 function filtered() {
   const q = filter.q.trim().toLowerCase();
-  return D.txs.map((t, i) => [t, i]).filter(([t]) => inScope(t) && (!filter.cat || catKey(t) === filter.cat) &&
+  return allTxs().map((t, i) => [t, i]).filter(([t]) => inScope(t) && (!filter.cat || catKey(t) === filter.cat) &&
     (!q || `${t.category} ${t.note} ${flowText(t)} ${t.amount}`.toLowerCase().includes(q))).sort((a, b) => b[0].date.localeCompare(a[0].date) || b[1] - a[1]).map(x => x[0]);
 }
 function txList() {
-  const list = filtered(), sum = k => list.reduce((n, t) => t.type === k ? n + t.amount : n, 0);
+  const list = filtered(), sum = k => list.reduce((n, t) => t.type === k && !later(t) ? n + t.amount : n, 0), wait = waitText(list.filter(later));
   if (!list.length) return '<p class="empty">ไม่พบรายการ</p>';
   let last = '';
   const type = filter.cat ? filter.cat.split('|')[0] : filter.type, part = k => !type || type === k ? ` · ${k === 'income' ? 'รับ' : 'จ่าย'} ${n2(sum(k))}` : '';
-  const top = filter.cat ? `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 6px"><span><b>${esc(filter.cat.slice(type.length + 1))}</b> <span class="small muted">${list.length} รายการ</span></span><b class="num ${type}" style="font-size:22px">${n2(sum(type))}</b></div>`
-    : `<p class="small muted" style="padding:4px 6px">${list.length} รายการ${part('income')}${part('expense')}</p>`;
+  const top = filter.cat ? `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 6px"><span><b>${esc(filter.cat.slice(type.length + 1))}</b> <span class="small muted">${list.length} รายการ${wait ? ` · ⏳ ${wait}` : ''}</span></span><b class="num ${type}" style="font-size:22px">${n2(sum(type))}</b></div>`
+    : `<p class="small muted" style="padding:4px 6px">${list.length} รายการ${part('income')}${part('expense')}${wait ? ` · ⏳ ${wait}` : ''}</p>`;
   // รวมจากทุกรายการที่ตรงตัวกรอง ไม่ใช่เฉพาะที่แสดงอยู่ ยอดของวันจึงไม่ขาดเมื่อยังไม่กด "แสดงเพิ่ม"
   const days = {};
   for (const t of list) if (t.type === 'income' || t.type === 'expense') { const d = days[t.date] ||= {}; d[t.type] = (d[t.type] || 0) + t.amount; }
   const daySum = date => { const d = days[date]; return d ? `<span class="sum">${['income', 'expense'].filter(k => d[k]).map(k => `<span>${type ? 'รวมทั้งวัน' : k === 'income' ? 'รับ' : 'จ่าย'} <b class="num ${type ? '' : k}">${n2(Math.round(d[k] * 100) / 100)}</b></span>`).join('')}</span>` : ''; };
   return `${top}<div class="list">` + list.slice(0, shown).map(t => {
-    const day = t.date !== last ? `<div class="day"><span>${dateText(t.date)}</span>${daySum(t.date)}</div>` : ''; last = t.date;
-    return `${day}<button class="item" data-act="editTx" data-id="${t.id}"><i class="tag" style="--c:${TYPES[t.type].c}"></i><span class="m">${esc(t.category || TYPES[t.type].name)}${t.note ? ` <span class="muted">· ${esc(t.note)}</span>` : ''}<small>${esc(flowText(t))}</small></span><span class="pill" style="--s:${TYPES[t.type].s}">${TYPES[t.type].name}</span><span class="e num ${t.type}"><b>${signed(t)}</b></span></button>`;
+    const day = t.date !== last ? `<div class="day${later(t) ? ' later' : ''}"><span>${later(t) ? '⏳ ' : ''}${dateText(t.date)}${later(t) ? ' · ยังไม่ถึงวัน' : ''}</span>${daySum(t.date)}</div>` : ''; last = t.date;
+    return `${day}<button class="item" data-act="editTx" data-id="${t.id}"><i class="tag" style="--c:${TYPES[t.type].c}"></i><span class="m">${esc(t.category || TYPES[t.type].name)}${t.note ? ` <span class="muted">· ${esc(t.note)}</span>` : ''}<small>${esc(flowText(t))}</small></span><span class="pill" style="--s:${later(t) ? 'var(--soon)' : TYPES[t.type].s}">${later(t) ? WAIT[t.type] : TYPES[t.type].name}</span><span class="e num ${t.type}"><b>${signed(t)}</b></span></button>`;
   }).join('') + `</div>${list.length > shown ? '<p style="text-align:center;padding-top:12px"><button class="btn" data-act="more">แสดงเพิ่ม</button></p>' : ''}`;
 }
 function txsView() {
-  const months = [...new Set([D.today.slice(0, 7), filter.month, ...D.txs.map(t => t.date.slice(0, 7))])].filter(Boolean).sort().reverse();
+  const months = [...new Set([D.today.slice(0, 7), filter.month, ...allTxs().map(t => t.date.slice(0, 7))])].filter(Boolean).sort().reverse();
   const opt = (v, name, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(name)}</option>`;
   return `<div class="stack"><h2 style="font-size:19px">บัญชีธุรกรรม</h2><section class="card"><div class="filters">
     <select data-change="fmonth" aria-label="เดือน">${opt('', 'ทุกเดือน', filter.month)}${months.map(m => opt(m, m.length > 7 ? dateText(m) : monthText(m), filter.month)).join('')}</select>
@@ -1280,12 +1288,12 @@ const attempt = async (el, fn) => { el.disabled = true; try { await fn(); } catc
 const ACT = {
   go: goTo, close: () => dlg.close(),
   update: () => window.open(D.settings.webUrl, '_top'), // หน้าเว็บอยู่ในกรอบของ Google รีโหลดตัวเองไม่ได้ ต้องเปิดลิงก์ใหม่ทั้งหน้า
-  newTx: () => txForm(), editTx: id => { const t = D.txs.find(x => x.id === id); t.type === 'adjust' ? adjustMenu(t) : txForm(t); },
+  newTx: () => txForm(), editTx: id => { const t = allTxs().find(x => x.id === id); t.type === 'adjust' ? adjustMenu(t) : txForm(t); },
   opening: openingForm, toOpening: (id, el) => attempt(el, async () => { await change('adjustToOpening', id); dlg.close(); }),
-  delTx: id => { const t = D.txs.find(x => x.id === id); confirmBox('ลบรายการนี้?', `${t.category || TYPES[t.type].name} ฿${n2(t.amount)} วันที่ ${dateText(t.date)} ${t.note} ยอดบัญชีจะคำนวณใหม่`, 'ลบ', () => change('deleteTx', id)); },
+  delTx: id => { const t = allTxs().find(x => x.id === id); confirmBox('ลบรายการนี้?', `${t.category || TYPES[t.type].name} ฿${n2(t.amount)} วันที่ ${dateText(t.date)} ${t.note} ยอดบัญชีจะคำนวณใหม่`, 'ลบ', () => change('deleteTx', id)); },
   more: () => { shown += 200; $('#txlist').innerHTML = txList(); },
   debtTab: id => { debtTab = id; render(); }, flowTab: id => { flowTab = id; render(); }, cutGroup: id => { cutGroup = id; render(); }, cutDay: id => { cutDay = id === D.today ? '' : id; render(); scrollTo(0, 0); },
-  month: by => { month = shiftMonth(month, +by); render(); }, day: d => { filter = { month: d, type: '', account: '', q: '' }; goTo('txs'); }, monthAdjust: () => { filter = { month, type: 'adjust', account: '', q: '' }; goTo('txs'); }, monthTxs: () => { filter = { month, type: '', account: '', q: '' }; goTo('txs'); },
+  month: by => { month = shiftMonth(month, +by); render(); }, day: d => { filter = { month: d, type: '', account: '', q: '' }; goTo('txs'); }, monthAdjust: () => { filter = { month, type: 'adjust', account: '', q: '' }; goTo('txs'); }, waiting: () => { filter = { month: '', type: '', account: '', q: '' }; goTo('txs'); }, monthTxs: () => { filter = { month, type: '', account: '', q: '' }; goTo('txs'); },
   account: accountMenu, pay: payForm, bill: billForm, grabCats: grabForm, buffer: bufferForm,
   markPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, paid: true }); dlg.close(); }), unmarkPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, undo: true }); dlg.close(); }), draw: drawForm, balance: balanceForm, sync: syncForm, ports: portsForm,
   portSync: (id, el) => attempt(el, async () => {
