@@ -376,7 +376,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.43'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.44'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -1029,8 +1029,34 @@ function sectionCard(s) {
       ${lost.length ? `<div class="group"><div class="gh"><h3>ไม่มีหมวด</h3></div>${accountRows(lost)}</div>` : ''}
       <button class="btn sm" style="margin-top:12px" data-act="newGroup" data-id="${s}">+ เพิ่มหมวด</button></section>`;
 }
+/** ผลเทรดรายวันของแต่ละพอร์ตในเดือนที่เลือก ใหม่สุดอยู่บน vals เรียงตาม ids (null = วันนั้นยอดไม่เปลี่ยน) marks ต้องกรองให้เหลือเฉพาะผลเทรดก่อน */
+function portDays(marks, ids, ym) {
+  const days = {}, r2 = v => Math.round(v * 100) / 100, add = list => r2(list.reduce((n, v) => n + (v || 0), 0));
+  marks.forEach(t => {
+    const i = ids.indexOf(t.to);
+    if (i === -1 || !t.date.startsWith(ym)) return;
+    const d = days[t.date] = days[t.date] || ids.map(() => null);
+    d[i] = r2((d[i] || 0) + t.amount);
+  });
+  const rows = Object.keys(days).sort().reverse().map(date => ({ date, vals: days[date], sum: add(days[date]) }));
+  const total = add(rows.map(r => r.sum));
+  return { rows, sums: ids.map((_, i) => add(rows.map(r => r.vals[i]))), total, avg: rows.length ? r2(total / rows.length) : 0 };
+}
+function portDaysCard() {
+  if (!portAuto()) return '';
+  const ports = D.ports.ids.map(acc).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name)), p = portDays(D.txs.filter(traded), ports.map(a => a.id), month);
+  const cell = v => `<td class="r num ${v > 0 ? 'income' : v < 0 ? 'expense' : 'muted'}" style="white-space:nowrap">${v === null ? '–' : gainText(v)}</td>`;
+  const head = `<div class="head"><h2>พอร์ตโตวันละเท่าไร</h2><div class="month"><button class="icon" data-act="month" data-id="-1" aria-label="เดือนก่อน">‹</button><b>${monthText(month)}</b><button class="icon" data-act="month" data-id="1" aria-label="เดือนถัดไป">›</button></div></div>`;
+  if (!p.rows.length) return `<section class="card">${head}<p class="empty">ยังไม่มีผลเทรดในเดือนนี้</p></section>`;
+  return `<section class="card">${head}
+    <p class="num ${p.total < 0 ? 'expense' : 'income'}" style="font-size:30px;font-weight:700">${gainText(p.total)}</p><p class="muted">รวมทั้งเดือน · เฉลี่ยวันละ <b class="num">${gainText(p.avg)}</b> (${p.rows.length} วันที่ยอดเปลี่ยน)</p>
+    <div class="scroll"><table class="cats cut" style="margin-top:10px"><thead><tr><th>วันที่</th>${ports.map(a => `<th class="r">${esc(a.name)}</th>`).join('')}<th class="r">รวม</th></tr></thead>
+      <tbody>${p.rows.map(r => `<tr><td style="white-space:nowrap">${dateText(r.date).split(' ').slice(0, 2).join(' ')}</td>${r.vals.map(cell).join('')}${cell(r.sum)}</tr>`).join('')}
+      <tr class="sum"><td><b>รวม</b></td>${p.sums.map(cell).join('')}${cell(p.total)}</tr></tbody></table></div>
+    <p class="small muted" style="margin-top:10px">ยอดของแต่ละวันคือส่วนที่เปลี่ยนจากการดึงครั้งก่อน ดึงตอนเช้าจึงเป็นผลของเมื่อวานเป็นหลัก · เป็นเงินบาท ไม่รวมเรทที่เปลี่ยน · คิดจาก Balance ยังไม่หักไม้ที่ติดลบอยู่ · ฝากหรือถอนแล้วไม่จด จะปนเป็นกำไรขาดทุน</p></section>`;
+}
 function accountsView() {
-  return `<div class="stack"><h2 style="font-size:19px">สินทรัพย์และการลงทุน</h2>${worthCard()}<div class="half">${sectionCard('asset')}${sectionCard('invest')}</div></div>`;
+  return `<div class="stack"><h2 style="font-size:19px">สินทรัพย์และการลงทุน</h2>${worthCard()}${portDaysCard()}<div class="half">${sectionCard('asset')}${sectionCard('invest')}</div></div>`;
 }
 function settingsView() {
   const s = D.settings, closed = D.accounts.filter(a => a.closed);
