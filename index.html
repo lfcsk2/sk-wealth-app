@@ -376,7 +376,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.46'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.47'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -706,6 +706,10 @@ function payPlan(bills, have, events, pool, go) {
   }
   return { by, cash, stop };
 }
+/** รวมวงเงินแยกตามหมวดหนี้ เรียงตามลำดับหมวด ใบที่ใช้เกินวงเงินนับเหลือ 0 ผลรวมจึงเท่ากับยอดใหญ่ด้านบน */
+function limitGroups(cards, groups, left) {
+  return groups.map(g => { const list = cards.filter(a => a.groupId === g.id); return { name: g.name, count: list.length, limit: list.reduce((n, a) => n + a.limit, 0), left: list.reduce((n, a) => n + Math.max(0, left(a)), 0) }; }).filter(g => g.count);
+}
 function debtBoard(all, owed) {
   const sum = (list, f) => list.reduce((n, a) => n + f(a), 0);
   const row = (a, mid, val, act = 'account', tone = '') => `<button class="drow ${tone}" data-act="${act}" data-id="${a.id}"><span class="nm">${esc(a.name)}</span><span class="md">${mid}</span><span class="vl num">${val}</span></button>`;
@@ -717,6 +721,7 @@ function debtBoard(all, owed) {
     const left = leftOf, cards = all.filter(a => a.limit > 0 && !a.auto).sort((x, y) => left(y) - left(x));
     title = 'เหลือใช้ได้รวม'; big = sum(cards, a => Math.max(0, left(a))); note = `จากวงเงิน ${n0(sum(cards, a => a.limit))} บาท · แถบสั้น = ใกล้เต็ม${cards.some(a => a.owedInt) ? '<br>ดอกเบี้ยรายวันของบัตรเงินสดไม่หักจากวงเงิน' : ''}`;
     rows = cards.map(a => { const pct = left(a) / a.limit * 100; return row(a, bar(pct, pct < 20 ? 'expense' : pct <= 50 ? 'flow' : 'income'), left(a) < 0 ? `<span class="expense">เกิน ${f2(-left(a))}</span>` : f2(left(a))); });
+    plan = `<table class="cats cut" style="margin-top:14px"><tbody><tr><th>ประเภท</th><th class="r">วงเงิน</th><th class="r">คงเหลือ</th></tr>${limitGroups(cards, D.groups, left).map(g => `<tr><td>${esc(g.name)} <span class="small muted">${g.count} ใบ</span></td><td class="r num">${n0(g.limit)}</td><td class="r num"><b>${f2(g.left)}</b></td></tr>`).join('')}</tbody></table>`;
     empty = 'ยังไม่มีบัตรที่ใส่วงเงิน';
   } else if (debtTab === 'due') {
     const rest = a => Math.max(0, (a.need || 0) - (a.paid || 0)), key = a => !a.due ? 2000 : isPaid(a) ? 1000 + a.daysLeft : a.daysLeft, wait = owed.filter(a => a.due && !isPaid(a)), soon = wait.filter(a => a.daysLeft <= 10), miss = soon.filter(a => !a.need).length;
