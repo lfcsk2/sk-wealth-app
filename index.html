@@ -377,7 +377,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.48'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.49'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -1192,7 +1192,7 @@ function sectionCard(s) {
     const info = SECTIONS[s], list = open(s).sort((a, b) => b.balance - a.balance), sumOf = g => list.reduce((n, a) => a.groupId === g.id ? n + a.balance : n, 0), used = g => list.some(a => a.groupId === g.id),
       groups = D.groups.filter(g => g.section === s).sort((x, y) => used(y) - used(x) || sumOf(y) - sumOf(x)), lost = list.filter(a => !groups.some(g => g.id === a.groupId));
     return `<section class="card sechead" style="--c:${info.c}"><div class="head" style="margin-bottom:4px"><h2>${info.name}</h2><b class="num" style="font-size:18px">${n2(total(s))}</b></div>
-      ${s !== 'invest' || !list.length ? '' : portAuto() ? portSyncBar() : '<button class="btn main" style="width:100%;margin-top:8px" data-act="ports">อัปเดตพอร์ต</button>'}
+      ${s !== 'invest' || !list.length ? '' : portAuto() ? portSyncBar() : '<button class="btn main" style="width:100%;margin-top:8px" data-act="ports">อัปเดตพอร์ต</button>'}${s === 'invest' && canMove() ? '<button class="btn" style="width:100%;margin-top:8px" data-act="move">ย้ายเงินระหว่างพอร์ต</button>' : ''}
       ${groups.map(g => { const inside = list.filter(a => a.groupId === g.id); return `<div class="group" style="--g:${groupColor(g)}"><div class="gh"><i class="dot" style="--c:var(--g)"></i><h3>${esc(g.name)}</h3><button class="icon" data-act="editGroup" data-id="${g.id}" aria-label="แก้ไขหมวด ${esc(g.name)}">⋯</button><button class="icon" data-act="newAccount" data-id="${g.id}" aria-label="เพิ่มบัญชีใน ${esc(g.name)}">+</button>${inside.length ? `<b class="num">${n2(sumOf(g))}</b>` : ''}</div>${accountRows(inside)}</div>`; }).join('')}
       ${lost.length ? `<div class="group"><div class="gh"><h3>ไม่มีหมวด</h3></div>${accountRows(lost)}</div>` : ''}
       <button class="btn sm" style="margin-top:12px" data-act="newGroup" data-id="${s}">+ เพิ่มหมวด</button></section>`;
@@ -1445,10 +1445,29 @@ function portsForm() {
     await change('setPorts', { date: v.date, items: list.map(x => ({ id: x.a.id, balance: x.v })) }); dlg.close();
   });
 }
+/** ถอนพอร์ตหนึ่งไปฝากอีกพอร์ตผ่านธนาคาร ใส่แค่ยอดบาท 2 ตัว */
+function moveForm(id) {
+  const ports = open('invest').sort((a, b) => a.name.localeCompare(b.name)), pick = cur => '<option value="">เลือกพอร์ต</option>' + ports.map(a => `<option value="${a.id}" ${a.id === cur ? 'selected' : ''}>${esc(a.name)} (${n0(a.balance)})</option>`).join('');
+  const bank = (name, label, used) => `<label class="f">${label}<select name="${name}" required>${accountOptions(['asset'], mainAccount(), used)}</select></label>`, baht = (name, label) => `<label class="f">${label}<input class="num" name="${name}" inputmode="decimal" required autocomplete="off" placeholder="0" style="font-size:20px;font-weight:600"></label>`;
+  modal('ย้ายเงินระหว่างพอร์ต', `<form><p class="small muted">ใช้เมื่อถอนและฝาก<b>ดอลลาร์เท่ากัน</b> และทำเสร็จทั้งสองฝั่งแล้ว ถ้าจดถอนหรือเติมเงินไปแล้ว อย่าจดซ้ำ</p>
+    <div class="row"><label class="f">ถอนจาก<select name="from" required>${pick(id)}</select></label>${bank('bankIn', 'เงินเข้าบัญชี', usage('to', t => acc(t.from)?.section === 'invest'))}</div>${baht('got', 'ถอนได้กี่บาท')}
+    <div class="row"><label class="f">ฝากเข้า<select name="to" required>${pick('')}</select></label>${bank('bankOut', 'โอนจากบัญชี', usage('from', t => acc(t.to)?.section === 'invest'))}</div>${baht('paid', 'โอนไปฝากกี่บาท')}
+    <p id="spread" role="status"></p>${dateField()}${footer('บันทึก')}</form>`);
+  const form = $('form', dlg), f = form.elements; let own = false;
+  form.addEventListener('input', e => {
+    if (e.target.name === 'bankOut') own = true;
+    if (e.target.name === 'bankIn' && !own) f.bankOut.value = f.bankIn.value; // ส่วนใหญ่ใช้บัญชีเดียวกัน
+    const got = parseNum(f.got.value), paid = parseNum(f.paid.value), cost = Math.round((paid - got) * 100) / 100;
+    $('#spread', form).innerHTML = !(got > 0 && paid > 0) ? '' : cost < 0 ? '<span class="expense">ฝากน้อยกว่าถอน แปลว่าดอลลาร์ไม่เท่ากัน ให้จดถอนและเติมเงินแยกกัน</span>'
+      : `ส่วนต่างเรท <b class="num expense">${n2(cost)}</b> (${(cost / paid * 100).toFixed(1)}%) จดเป็นรายจ่ายให้${cost / paid > 0.08 ? '<br><span class="expense">สูงผิดปกติ ตรวจว่าถอนและฝากดอลลาร์เท่ากัน</span>' : ''}`;
+  });
+  onSubmit(form, async v => { await change('movePorts', { ...v, got: parseNum(v.got), paid: parseNum(v.paid) }); dlg.close(); });
+}
+const canMove = () => open('invest').length > 1;
 function accountMenu(id) {
   const a = acc(id), b = (act, label, cls = '') => `<button class="btn ${cls}" data-act="${act}" data-id="${id}">${label}</button>`;
   modal(a.name, `<p class="muted">${a.section === 'debt' ? 'ยอดค้าง' : a.section === 'invest' ? 'มูลค่า' : 'ยอดคงเหลือ'}</p><p class="num" style="font-size:28px;font-weight:600;margin-bottom:14px">฿${n2(a.balance)}</p>${a.section === 'invest' ? `<p class="small muted" style="margin:-8px 0 14px">${portInfo(a)}${a.gain ? `<br>กำไร/ขาดทุนสะสม ${gainText(a.gain)}` : ''}</p>` : ''}<div style="display:grid;gap:8px">
-    ${a.section === 'debt' ? b('pay', 'จ่ายหนี้', 'main') + (a.auto ? '' : b('sync', 'อัปเดตยอดหนี้')) + (canDraw(a) ? b('draw', 'กดเงินสดจากบัตร') : '') : a.section === 'invest' ? b('balance', 'อัปเดตมูลค่าล่าสุด', 'main') + b('fund', 'เติมเงินเข้าพอร์ต') + b('withdraw', 'ถอนเงินออกจากพอร์ต') : ''}
+    ${a.section === 'debt' ? b('pay', 'จ่ายหนี้', 'main') + (a.auto ? '' : b('sync', 'อัปเดตยอดหนี้')) + (canDraw(a) ? b('draw', 'กดเงินสดจากบัตร') : '') : a.section === 'invest' ? b('balance', 'อัปเดตมูลค่าล่าสุด', 'main') + b('fund', 'เติมเงินเข้าพอร์ต') + b('withdraw', 'ถอนเงินออกจากพอร์ต') + (canMove() ? b('move', 'ย้ายไปพอร์ตอื่น') : '') : ''}
     ${a.section !== 'invest' ? b('spend', a.section === 'debt' ? 'จดรายการที่รูด/ใช้จากบัญชีนี้' : 'จดรายจ่ายจากบัญชีนี้') + (a.section === 'debt' && !a.auto ? '' : b('balance', 'ปรับยอดให้ตรงกับจริง')) : ''}${b('opening', 'ตั้งยอดเริ่มต้น')}${b('accTxs', 'ดูรายการทั้งหมด')}${b('editAccount', 'แก้ไขบัญชี')}${b('delAccount', 'ลบบัญชี', 'bad')}</div>`);
 }
 function accountForm(groupId, a) {
@@ -1489,7 +1508,7 @@ const ACT = {
   debtTab: id => { debtTab = id; render(); }, planWait: () => { planWait = !planWait; render(); }, flowTab: id => { flowTab = id; render(); }, cutGroup: id => { cutGroup = id; render(); }, cutUnit: id => { cutUnit = id; render(); }, cutDay: id => { cutDay = id === D.today ? '' : id; render(); scrollTo(0, 0); },
   month: by => { month = shiftMonth(month, +by); render(); }, day: d => { filter = { month: d, type: '', account: '', q: '' }; goTo('txs'); }, monthAdjust: () => { filter = { month, type: 'adjust', account: '', q: '' }; goTo('txs'); }, waiting: () => { filter = { month: '', type: '', account: '', q: '' }; goTo('txs'); }, monthTxs: () => { filter = { month, type: '', account: '', q: '' }; goTo('txs'); },
   account: accountMenu, pay: payForm, bill: billForm, grabCats: grabForm, buffer: bufferForm,
-  markPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, paid: true }); dlg.close(); }), unmarkPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, undo: true }); dlg.close(); }), draw: drawForm, balance: balanceForm, sync: syncForm, ports: portsForm,
+  markPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, paid: true }); dlg.close(); }), unmarkPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, undo: true }); dlg.close(); }), draw: drawForm, balance: balanceForm, sync: syncForm, ports: portsForm, move: moveForm,
   portSync: (id, el) => attempt(el, async () => {
     toast('กำลังดึงยอด อาจใช้เวลาครึ่งนาที');
     try { await change('syncPorts'); } catch (e) {
