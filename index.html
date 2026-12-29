@@ -377,7 +377,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.52'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.53'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -778,9 +778,76 @@ function drawCut() {
   const past = debtPast(p.own, D.txs, p.first, D.today), f = debtForecast(p.own, D.txs, p.first, D.today), cut = past.length - 1, line = [...past, ...f.points.slice(1)], end = line[line.length - 1];
   el.innerHTML = cutLine(line, w, { cut, slow: f.slow, label: `กราฟเส้นหนี้ วันนี้ ${n0(past[cut].v)} ประมาณการ ${dateText(end.day)} ${n0(end.v)} บาท`, tip: (q, i) => `<b>${dateText(q.day)}</b><br>${i > cut ? 'ประมาณการ ~' : 'หนี้ '}฿${i > cut ? n0(q.v) : n2(q.v)}` });
 }
+/**
+ * จำลองแผนปลดหนี้ list = [{ id, balance, rate, min }] total = จ่ายรวมต่อเดือน
+ * ทุกเดือน: บวกดอกเบี้ย จ่ายตามบิลทุกก้อน ที่เหลือโปะก้อนดอกเบี้ยสูงสุด (เท่ากันเอาก้อนเล็กก่อน) ก้อนที่หมดแล้วเอาค่างวดมาโปะต่อ
+ * total น้อยกว่าบิลรวม: จ่ายแต่ละก้อนไม่ต่ำกว่าดอกเบี้ยเท่าที่เงินพอ แล้วโปะแบบเดียวกัน (short = ขาดเดือนละเท่าไร)
+ * months = null ถ้าไม่หมดใน 50 ปี
+ */
+function debtPlan(list, total) {
+  const d = list.map(a => ({ ...a, bal: a.balance, end: 0 })).sort((x, y) => y.rate - x.rate || x.bal - y.bal), bills = d.reduce((n, a) => n + Math.min(a.min, a.bal), 0), short = Math.max(0, bills - total);
+  let cost = 0, m = 0;
+  while (d.some(a => a.bal > 0.005) && m < 600) {
+    m++; let cash = total;
+    d.forEach(a => { const grow = a.bal * a.rate / 1200; a.bal += grow; a.grow = grow; cost += grow; });
+    const pay = (a, v) => { const x = Math.max(0, Math.min(v, a.bal, cash)); a.bal -= x; cash -= x; if (a.bal <= 0.005 && !a.end) { a.bal = 0; a.end = m; } };
+    d.forEach(a => pay(a, short ? a.grow : a.min));
+    d.forEach(a => pay(a, a.bal));
+  }
+  return { months: d.some(a => a.bal > 0.005) ? null : m, cost, bills, short, extra: Math.max(0, total - bills), order: d.map(a => ({ id: a.id, end: a.end })) };
+}
+/** หนี้ที่จ่ายเอง ยอดจ่ายต่อเดือน = บิล/ขั้นต่ำ หรือที่จ่ายครั้งก่อน ไม่รู้ใช้ 3% ของหนี้ */
+const planDebts = () => open('debt').filter(a => a.balance > 0 && !a.auto).map(a => { const known = a.need || a.lastPaid || a.minPay || 0; return { id: a.id, balance: a.balance, rate: a.rate || 0, min: known || a.balance * 0.03, guess: !known }; });
+/** หนี้รั่ว: เงินที่กดหรือรูดเพิ่มเทียบกับที่จ่าย ไม่นับดอกเบี้ย */
+function debtLeak(ids, txs, month, today) {
+  let pay = 0, back = 0;
+  txs.forEach(t => {
+    if (t.type === 'adjust' || t.source === 'payroll' || t.date > today || !t.date.startsWith(month)) return;
+    if (ids.has(t.to)) pay += t.amount;
+    if (ids.has(t.from) && !(t.type === 'expense' && t.category.startsWith('ดอกเบี้ย'))) back += t.amount;
+  });
+  return { pay, back, pct: pay > 0 ? back / pay * 100 : null };
+}
+let planPay = '';
+const yearText = m => [Math.floor(m / 12) ? Math.floor(m / 12) + ' ปี' : '', m % 12 ? m % 12 + ' เดือน' : ''].filter(Boolean).join(' ') || '0 เดือน';
+const planEnd = m => shiftMonth(D.today.slice(0, 7), m);
+const planBar = (pct, c) => `<div style="height:10px;border-radius:5px;background:var(--line);overflow:hidden;margin:8px 0"><i style="display:block;height:100%;width:${Math.min(100, Math.max(0, pct))}%;background:var(--${c})"></i></div>`;
+function planTotal(list) {
+  const typed = parseNum(planPay);
+  return typed > 0 ? typed : D.payoff?.total || Math.ceil(list.reduce((n, a) => n + Math.min(a.min, a.balance), 0) / 1000) * 1000;
+}
+function planBoard() {
+  const list = planDebts();
+  if (!list.length) return '<p class="empty">ไม่มีหนี้ที่ต้องจ่ายเอง</p>';
+  if (planPay === '') planPay = String(planTotal(list));
+  const ids = new Set(D.accounts.filter(a => a.section === 'debt' && !a.auto).map(a => a.id)), month = D.today.slice(0, 7), k = debtLeak(ids, D.txs, month, D.today), tone = k.pct === null ? '' : k.pct <= 30 ? 'income' : k.pct <= 60 ? 'flow' : 'expense';
+  const first = D.txs.map(t => t.date).sort()[0] || D.today, flow = debtFlow(D.accounts.filter(a => ids.has(a.id)), D.txs, month + '-01', D.today, D.today);
+  const due = list.reduce((n, a) => n + a.balance * a.rate / 1200, 0), goal = D.payoff ? Math.max(0, D.payoff.total - due) : 0, partial = first > month + '-01';
+  return `<div class="dsum" id="planout">${planOut()}</div>
+    <div class="cbox"><label class="f">จ่ายหนี้รวมเดือนละ (บาท)<input id="planpay" class="num" inputmode="decimal" autocomplete="off" value="${esc(planPay)}"></label><button class="btn main" style="margin-top:10px" data-act="setPayoff">ตั้งเป็นแผนของฉัน</button></div>
+    <div id="planmore">${planMore()}</div>
+    <div class="cbox"><h3>หนี้รั่วเดือนนี้</h3>${k.pct === null ? '<p class="muted">เดือนนี้ยังไม่มีการจ่ายหนี้</p>' : `<p class="say">จ่าย 100 กู้กลับ <span class="${tone === 'flow' ? '' : tone}">${n0(k.pct)}</span></p>${planBar(k.pct, tone)}<p class="small muted">จ่าย ${n0(k.pay)} · กดหรือรูดเพิ่ม ${n0(k.back)} (ไม่นับดอกเบี้ย) · เป้าไม่เกิน 30</p>`}</div>
+    <div class="cbox"><h3>เป้าลดหนี้เดือนนี้</h3>${!goal ? '<p class="muted">กด "ตั้งเป็นแผนของฉัน" ก่อน แล้วเป้าจะขึ้นที่นี่</p>' : `<p class="say">${flow.net < 0 ? 'หนี้เพิ่ม' : 'ลดแล้ว'} <span class="${flow.net < 0 ? 'expense' : 'income'}">${n0(Math.abs(flow.net))}</span> จาก ${n0(goal)}</p>${planBar(flow.net / goal * 100, 'income')}<p class="small muted">เป้า = จ่าย ${n0(D.payoff.total)} − ดอกเบี้ยเดือนละ ~${n0(due)}${partial ? ' · เดือนนี้เริ่มจดกลางเดือน เป้าเต็มเดือนเริ่มเดือนหน้า' : ''}</p>`}</div>`;
+}
+function planOut() {
+  const list = planDebts(), total = planTotal(list), r = debtPlan(list, total), base = D.payoff, owe = list.reduce((n, a) => n + a.balance, 0);
+  if (r.months === null) return `<p class="muted">จ่ายเดือนละ ${n0(total)}</p><p class="num big expense">หนี้ไม่หมด</p><p class="small muted">ดอกเบี้ยกินเงินที่จ่ายเกือบทั้งหมด ลองเพิ่มยอด</p>`;
+  const end = planEnd(r.months), now = base ? debtPlan(list, base.total).months : null, gap = base && base.end && now !== null ? (e => (e[0] * 12 + e[1]))(planEnd(now).split('-').map(Number)) - (e => (e[0] * 12 + e[1]))(base.end.split('-').map(Number)) : null;
+  return `<p class="muted">หนี้หมดประมาณ</p><p class="num big">${monthText(end)}</p><p class="small muted">อีก ${yearText(r.months)} · หนี้ ${n0(owe)} · ดอกเบี้ยรวม ~${n0(r.cost)}<br>ถ้าไม่กดหรือรูดเพิ่ม · ไม่รวมหนี้ที่หักเงินเดือนเอง</p>
+    ${r.short ? `<p class="expense" style="margin-top:8px"><b>น้อยกว่าบิลรวมเดือนละ ${n0(r.short)}</b> บิลตอนนี้ ~${n0(r.bills)}</p>` : ''}
+    ${gap === null ? '' : `<p style="margin-top:8px">แผนที่ตั้งไว้ ${n0(base.total)}/เดือน: ${gap > 0 ? `<b class="expense">ช้ากว่าแผน ${yearText(gap)}</b>` : gap < 0 ? `<b class="income">เร็วกว่าแผน ${yearText(-gap)}</b>` : '<b class="income">✓ ตรงตามแผน</b>'} <span class="small muted">(ตั้งเมื่อ ${dayMon(base.day)})</span></p>`}`;
+}
+function planMore() {
+  const list = planDebts(), total = planTotal(list), r = debtPlan(list, total), guess = list.filter(a => a.guess).length, none = list.filter(a => acc(a.id).noRate).length, top = r.order[0], t = list.find(a => a.id === top.id), step = total >= 20000 ? 5000 : 1000;
+  const what = [total - step, total + step, total + 2 * step].filter(v => v > 0).map(v => { const x = debtPlan(list, v); return `<tr><td class="num">${n0(v)}</td><td class="r">${x.months === null ? 'ไม่หมด' : yearText(x.months)}</td><td class="r num">${x.months === null ? '–' : n0(x.cost)}</td></tr>`; }).join('');
+  return `<table class="cats cut" style="margin-top:14px"><tbody><tr><th>ถ้าจ่ายเดือนละ</th><th class="r">หมดใน</th><th class="r">ดอกเบี้ยรวม</th></tr>${what}</tbody></table>
+    <div class="cbox"><h3>โปะก้อนนี้ก่อน</h3><p class="say">${esc(acc(t.id).name)} <span class="small muted">${t.rate}% · เหลือ ${n0(t.balance)}</span></p><p class="small muted">${r.extra >= 1 ? `จ่ายบิลทุกใบก่อน แล้วโปะเพิ่มก้อนนี้เดือนละ ~${n0(r.extra)}` : 'ตอนนี้เงินพอดีหรือไม่พอบิล มีเงินเหลือเมื่อไรให้ลงก้อนนี้ก่อน'}</p></div>
+    <div class="cbox"><h3>ลำดับและเดือนที่หมด</h3><table class="cats"><tbody>${r.order.map((o, i) => { const a = acc(o.id); return `<tr><td>${i + 1}. ${esc(a.name)} <span class="small muted">${a.noRate ? 'ยังไม่ใส่ดอกเบี้ย' : a.rate + '%'}</span></td><td class="r num">${n0(a.balance)}</td><td class="r small">${o.end ? (e => `${MON[+e.slice(5) - 1]} ${(+e.slice(0, 4) + 543) % 100}`)(planEnd(o.end)) : '–'}</td></tr>`; }).join('')}</tbody></table>
+    <p class="small muted">เรียงตามดอกเบี้ยสูงสุด · ก้อนที่หมดแล้วเอาค่างวดมาโปะก้อนถัดไป บางก้อนจึงหมดก่อนตามค่างวดของมันเอง${guess ? ` · ${guess} รายการยังไม่รู้ยอดบิล คิดเป็น 3% ของหนี้` : ''}${none ? ` · ${none} รายการยังไม่ใส่ดอกเบี้ย คิดเป็น 0%` : ''}</p></div>`;
+}
 /** ดูทีละเรื่อง หนี้ 1 ก้อน = 1 บรรทัด */
 let debtTab = 'cut';
-const DEBT_TABS = [['cut', 'หนี้ลด'], ['left', 'วงเงินเหลือ'], ['due', 'ต้องจ่าย'], ['int', 'ดอกเบี้ย']];
+const DEBT_TABS = [['cut', 'หนี้ลด'], ['left', 'วงเงินเหลือ'], ['due', 'ต้องจ่าย'], ['int', 'ดอกเบี้ย'], ['plan', 'แผน']];
 /** ค่าธรรมเนียมกดเงินสดจากบัตรเครดิต: เพดาน ธปท. 2.5% ตั้งแต่ 1 ก.ค. 2569 + VAT 7% (เผื่อกรณี VAT คิดเพิ่ม) บัตรกดเงินสดไม่มี */
 const CREDIT_FEE = 0.025 * 1.07;
 const cashFee = a => /เครดิต/.test(D.groups.find(g => g.id === a.groupId)?.name || '') ? CREDIT_FEE : 0;
@@ -841,7 +908,7 @@ function debtBoard(all, owed) {
   const bar = (pct, c) => `<span class="meter"><i style="--c:var(--${c});width:${pct > 0 ? Math.max(2, Math.min(100, pct)) : 0}%"></i></span>`;
   const none = text => `<span class="muted" style="font-weight:400">${text}</span>`;
   let title, big, note, rows = [], empty, plan = '';
-  if (debtTab === 'cut') {
+  if (debtTab === 'cut' || debtTab === 'plan') {
   } else if (debtTab === 'left') {
     const left = leftOf, cards = all.filter(a => a.limit > 0 && !a.auto).sort((x, y) => left(y) - left(x));
     title = 'เหลือใช้ได้รวม'; big = sum(cards, a => Math.max(0, left(a))); note = `จากวงเงิน ${n0(sum(cards, a => a.limit))} บาท · แถบสั้น = ใกล้เต็ม${cards.some(a => a.owedInt) ? '<br>ดอกเบี้ยรายวันของบัตรเงินสดไม่หักจากวงเงิน' : ''}`;
@@ -867,8 +934,8 @@ function debtBoard(all, owed) {
     rows = list.map(a => row(a, !a.noRate ? `<span class="rt num">${a.rate}%</span>${bar(interest(a) / max * 100, 'blue')}` : '', !a.noRate ? n0(interest(a)) : none('ยังไม่ใส่')));
     empty = 'ไม่มีหนี้ค้าง';
   }
-  return `<section class="card"><div class="seg" style="--c:var(--fill);grid-template-columns:repeat(4,auto)">${DEBT_TABS.map(([id, name]) => `<button data-act="debtTab" data-id="${id}" aria-pressed="${id === debtTab}">${name}</button>`).join('')}</div>
-    ${debtTab === 'cut' ? cutBoard() : rows.length ? `<div class="dsum"><p class="muted">${title}</p><p class="num big">${debtTab === 'left' ? f2(big) : n0(big)}</p><p class="small muted">${note}</p>${plan}</div><div class="list">${rows.join('')}</div>` : `<p class="empty">${empty}</p>`}${debtTab === 'due' ? autoLine() : ''}</section>`;
+  return `<section class="card"><div class="seg" style="--c:var(--fill);grid-template-columns:repeat(5,auto)">${DEBT_TABS.map(([id, name]) => `<button data-act="debtTab" data-id="${id}" aria-pressed="${id === debtTab}">${name}</button>`).join('')}</div>
+    ${debtTab === 'cut' ? cutBoard() : debtTab === 'plan' ? planBoard() : rows.length ? `<div class="dsum"><p class="muted">${title}</p><p class="num big">${debtTab === 'left' ? f2(big) : n0(big)}</p><p class="small muted">${note}</p>${plan}</div><div class="list">${rows.join('')}</div>` : `<p class="empty">${empty}</p>`}${debtTab === 'due' ? autoLine() : ''}</section>`;
 }
 const daysText = n => n < 0 ? `<b class="expense">เลยกำหนด ${-n} วัน</b>` : n === 0 ? 'วันนี้' : n === 1 ? 'พรุ่งนี้' : `อีก ${n} วัน`;
 /** วงเงินคงเหลือ = วงเงินที่ได้ − ยอดหนี้ปัจจุบัน โดยไม่นับดอกเบี้ยรายวันที่ค้างอยู่ (owedInt จาก Code.gs) */
@@ -1519,6 +1586,12 @@ const ACT = {
   opening: openingForm, toOpening: (id, el) => attempt(el, async () => { await change('adjustToOpening', id); dlg.close(); }),
   delTx: id => { const t = allTxs().find(x => x.id === id); confirmBox('ลบรายการนี้?', `${t.category || TYPES[t.type].name} ฿${n2(t.amount)} วันที่ ${dateText(t.date)} ${t.note} ยอดบัญชีจะคำนวณใหม่`, 'ลบ', () => change('deleteTx', id)); },
   more: () => { shown += 200; $('#txlist').innerHTML = txList(); },
+  setPayoff: (id, el) => attempt(el, async () => {
+    const total = parseNum(planPay), r = total > 0 ? debtPlan(planDebts(), total) : null;
+    if (!r) throw new Error('กรุณาใส่ยอดจ่ายต่อเดือน');
+    if (r.months === null) throw new Error('ยอดนี้หนี้ไม่หมด กรุณาเพิ่มยอด');
+    await change('setPayoff', { total, end: planEnd(r.months) });
+  }),
   debtTab: id => { debtTab = id; render(); }, planWait: () => { planWait = !planWait; render(); }, flowTab: id => { flowTab = id; render(); }, cutGroup: id => { cutGroup = id; render(); }, cutUnit: id => { cutUnit = id; render(); }, cutDay: id => { cutDay = id === D.today ? '' : id; render(); scrollTo(0, 0); },
   month: by => { month = shiftMonth(month, +by); render(); }, day: d => { filter = { month: d, type: '', account: '', q: '' }; goTo('txs'); }, monthAdjust: () => { filter = { month, type: 'adjust', account: '', q: '' }; goTo('txs'); }, waiting: () => { filter = { month: '', type: '', account: '', q: '' }; goTo('txs'); }, monthTxs: () => { filter = { month, type: '', account: '', q: '' }; goTo('txs'); },
   account: accountMenu, pay: payForm, bill: billForm, grabCats: grabForm, buffer: bufferForm,
@@ -1559,7 +1632,7 @@ document.addEventListener('change', e => {
     $('#txlist').innerHTML = txList();
   }
 });
-document.addEventListener('input', e => { if (e.target.id === 'extra') { extraPay = e.target.value; $('#extraout').innerHTML = extraText(); } if (e.target.id === 'q') { filter.q = e.target.value; shown = 100; $('#txlist').innerHTML = txList(); } });
+document.addEventListener('input', e => { if (e.target.id === 'extra') { extraPay = e.target.value; $('#extraout').innerHTML = extraText(); } if (e.target.id === 'planpay') { planPay = e.target.value; $('#planout').innerHTML = planOut(); $('#planmore').innerHTML = planMore(); } if (e.target.id === 'q') { filter.q = e.target.value; shown = 100; $('#txlist').innerHTML = txList(); } });
 document.addEventListener('pointermove', showTip); document.addEventListener('pointerdown', showTip);
 function showTip(e) {
   const el = e.target.closest?.('[data-tip]'), tip = $('#tip');
