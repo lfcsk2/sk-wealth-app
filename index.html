@@ -377,7 +377,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.50'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.51'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -1103,6 +1103,16 @@ function heroesCard(list) {
     ${now && need ? `<div style="display:flex;justify-content:space-between;gap:12px;margin:6px 0 8px"><span>หนี้ที่ต้องจ่ายต่อเดือน</span><b class="num">${n0(need)}</b></div>${track(pct, 'income')}<p style="margin-top:8px">${pct >= 100 ? `<b class="income">✓ ครอบคลุมหนี้ทั้งเดือนแล้ว</b> เหลือ ${n0(sum - need)}` : `ครอบคลุม <b>${Math.floor(pct)}%</b> · หาเพิ่มอีก <b class="num">${n0(need - sum)}</b>`}</p>` : ''}
     ${now && miss ? `<p class="small muted">ยังไม่รวมหนี้ ${miss} รายการที่ไม่รู้ยอดจ่าย</p>` : ''}</div></section>`;
 }
+/** ใต้ตารางรายรับ: กำไรเทรดและเงินที่ถอนจากพอร์ตเดือนนี้ แสดงให้เห็นเฉย ๆ ไม่บวกในรายรับ (ถอน = ย้ายเงิน ย้ายระหว่างพอร์ตไม่นับเป็นถอน) */
+function portBox(list) {
+  const inv = id => acc(id)?.section === 'invest', cents = v => Math.round(v * 100) / 100, marks = list.filter(t => traded(t) && inv(t.to));
+  const gain = cents(marks.reduce((n, t) => n + t.amount, 0)), out = cents(list.reduce((n, t) => t.type === 'transfer' && inv(t.from) && acc(t.to)?.section === 'asset' && !/^ย้าย .+ → /.test(t.note) ? n + t.amount : n, 0));
+  if (!marks.length && !out) return '';
+  const row = (name, v) => `<div style="display:flex;justify-content:space-between;gap:12px;margin-top:6px"><span>${name}</span><b class="num">${v}</b></div>`;
+  return `<div style="background:var(--blue-soft,var(--gray-soft));border-radius:10px;padding:12px;margin-top:14px"><b>📈 Forex ในพอร์ต</b> <span class="small muted">ไม่รวมในรายรับ</span>
+    ${row(gain < 0 ? 'ขาดทุนจากเทรด' : 'กำไรจากเทรด', n2(Math.abs(gain)))}${row('ถอนเข้าธนาคารแล้ว', n2(out))}
+    <p class="small muted" style="margin-top:8px">กำไรนับตั้งแต่ตอนเทรดได้ ตอนถอนเป็นการย้ายเงินมาใช้ จึงไม่นับซ้ำ</p></div>`;
+}
 function monthView() {
   const list = D.txs.filter(t => t.date.startsWith(month)), sum = k => list.reduce((n, t) => t.type === k ? n + t.amount : n, 0);
   const v = { income: sum('income'), expense: sum('expense') }; const paid = list.reduce((n, t) => n + debtPaid(t), 0); v.flow = v.income - v.expense - paid;
@@ -1113,10 +1123,10 @@ function monthView() {
     ${heroesCard(list)}
     <div class="half pair">${MAIN.map(t => {
       const cats = Object.entries(sumBy(list.filter(x => x.type === t), x => x.category)).sort((a, b) => b[1] - a[1]);
-      if (!cats.length) return `<section class="card"><h2>${TYPES[t].name}</h2><p class="empty">ยังไม่มีรายการเดือนนี้</p></section>`;
+      if (!cats.length) return `<section class="card"><h2>${TYPES[t].name}</h2><p class="empty">ยังไม่มีรายการเดือนนี้</p>${t === 'income' ? portBox(list) : ''}</section>`;
       const color = i => i < SLICES.length ? SLICES[i] : '#9aa3b0', rest = cats.slice(SLICES.length).reduce((n, c) => n + c[1], 0);
       const parts = cats.slice(0, SLICES.length).map((c, i) => ({ name: c[0], v: c[1], c: color(i) })); if (rest) parts.push({ name: 'ที่เหลือรวมกัน', v: rest, c: '#9aa3b0' });
-      return `<section class="card sechead" style="--c:${TYPES[t].c}"><h2>${TYPES[t].name}</h2>${donut(parts, 'สัดส่วน' + TYPES[t].name)}<table class="cats"><tbody>${cats.map((c, i) => `<tr class="tap" data-act="cat" data-id="${esc(t + '|' + c[0])}"><td><button aria-label="ดูรายการ ${esc(c[0])}"><i class="dot" style="--c:${color(i)}"></i>${esc(c[0])} <span class="muted">›</span></button></td><td class="r num">${n2(c[1])}</td><td class="r num muted">${(c[1] / v[t] * 100).toFixed(0)}%</td></tr>`).join('')}</tbody></table></section>`;
+      return `<section class="card sechead" style="--c:${TYPES[t].c}"><h2>${TYPES[t].name}</h2>${donut(parts, 'สัดส่วน' + TYPES[t].name)}<table class="cats"><tbody>${cats.map((c, i) => `<tr class="tap" data-act="cat" data-id="${esc(t + '|' + c[0])}"><td><button aria-label="ดูรายการ ${esc(c[0])}"><i class="dot" style="--c:${color(i)}"></i>${esc(c[0])} <span class="muted">›</span></button></td><td class="r num">${n2(c[1])}</td><td class="r num muted">${(c[1] / v[t] * 100).toFixed(0)}%</td></tr>`).join('')}</tbody></table>${t === 'income' ? portBox(list) : ''}</section>`;
     }).join('')}</div>
     ${grabCard(list)}${dayCard(list)}${unexplainedCard(list)}
     <div><button class="btn" data-act="monthTxs">ดูรายการของเดือนนี้</button></div></div>`;
