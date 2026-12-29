@@ -377,7 +377,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.49'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.50'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -1134,14 +1134,18 @@ function catOptions() {
     return `<optgroup label="${TYPES[type].name}">${keys.map(k => `<option value="${esc(k)}" ${k === filter.cat ? 'selected' : ''}>${esc(k.slice(type.length + 1))}${sums[k] ? ` (${n2(Math.round(sums[k] * 100) / 100)})` : ''}</option>`).join('')}</optgroup>`;
   }).join('');
 }
+/** หน้ารวมไม่แสดงรายการปรับยอด (เยอะและไม่ใช่รายรับรายจ่าย) เห็นเมื่อเลือกประเภทปรับยอด เลือกบัญชี หรือค้นหา */
+const hideAdjust = () => !filter.type && !filter.account && !filter.cat && !filter.q.trim();
 function filtered() {
-  const q = filter.q.trim().toLowerCase();
-  return allTxs().map((t, i) => [t, i]).filter(([t]) => inScope(t) && (!filter.cat || catKey(t) === filter.cat) &&
+  const q = filter.q.trim().toLowerCase(), hide = hideAdjust();
+  return allTxs().map((t, i) => [t, i]).filter(([t]) => inScope(t) && !(hide && t.type === 'adjust') && (!filter.cat || catKey(t) === filter.cat) &&
     (!q || `${t.category} ${t.note} ${flowText(t)} ${t.amount}`.toLowerCase().includes(q))).sort((a, b) => b[0].date.localeCompare(a[0].date) || b[1] - a[1]).map(x => x[0]);
 }
 function txList() {
   const list = filtered(), sum = k => list.reduce((n, t) => t.type === k && !later(t) ? n + t.amount : n, 0), wait = waitText(list.filter(later));
-  if (!list.length) return '<p class="empty">ไม่พบรายการ</p>';
+  const hidden = hideAdjust() ? allTxs().filter(t => t.type === 'adjust' && inScope(t)).length : 0;
+  const more = hidden ? `<p style="text-align:center;padding-top:12px"><button class="btn sm" data-act="adjusts">ดูรายการปรับยอดที่ซ่อนไว้ (${hidden})</button></p>` : '';
+  if (!list.length) return '<p class="empty">ไม่พบรายการ</p>' + more;
   let last = '';
   const type = filter.cat ? filter.cat.split('|')[0] : filter.type, part = k => !type || type === k ? ` · ${k === 'income' ? 'รับ' : 'จ่าย'} ${n2(sum(k))}` : '';
   const top = filter.cat ? `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 6px"><span><b>${esc(filter.cat.slice(type.length + 1))}</b> <span class="small muted">${list.length} รายการ${wait ? ` · ⏳ ${wait}` : ''}</span></span><b class="num ${type}" style="font-size:22px">${n2(sum(type))}</b></div>`
@@ -1153,7 +1157,7 @@ function txList() {
   return `${top}<div class="list">` + list.slice(0, shown).map(t => {
     const day = t.date !== last ? `<div class="day${later(t) ? ' later' : ''}"><span>${later(t) ? '⏳ ' : ''}${dateText(t.date)}${later(t) ? ' · ยังไม่ถึงวัน' : ''}</span>${daySum(t.date)}</div>` : ''; last = t.date;
     return `${day}<button class="item" data-act="editTx" data-id="${t.id}"><i class="tag" style="--c:${TYPES[t.type].c}"></i><span class="m">${esc(t.category || TYPES[t.type].name)}${t.note ? ` <span class="muted">· ${esc(t.note)}</span>` : ''}<small>${esc(flowText(t))}</small></span><span class="pill" style="--s:${later(t) ? 'var(--soon)' : TYPES[t.type].s}">${later(t) ? WAIT[t.type] : TYPES[t.type].name}</span><span class="e num ${t.type}"><b>${signed(t)}</b></span></button>`;
-  }).join('') + `</div>${list.length > shown ? '<p style="text-align:center;padding-top:12px"><button class="btn" data-act="more">แสดงเพิ่ม</button></p>' : ''}`;
+  }).join('') + `</div>${list.length > shown ? '<p style="text-align:center;padding-top:12px"><button class="btn" data-act="more">แสดงเพิ่ม</button></p>' : ''}${more}`;
 }
 function txsView() {
   const months = [...new Set([D.today.slice(0, 7), filter.month, ...allTxs().map(t => t.date.slice(0, 7))])].filter(Boolean).sort().reverse();
@@ -1518,6 +1522,7 @@ const ACT = {
   }), cat: key => { filter = { month, type: key.split('|')[0], cat: key, account: '', q: '' }; shown = 100; goTo('txs'); },
   theme: pick => { Theme.set(pick); render(); },
   spend: id => txForm({ type: 'expense', from: id }), fund: id => txForm({ type: 'transfer', to: id }), withdraw: id => txForm({ type: 'transfer', from: id, to: mainAccount() }),
+  adjusts: () => { filter = { ...filter, type: 'adjust' }; goTo('txs'); },
   accTxs: id => { filter = { month: '', type: '', account: id, q: '' }; goTo('txs'); },
   newAccount: id => accountForm(id), editAccount: id => accountForm(acc(id).groupId, acc(id)),
   delAccount: id => { const a = acc(id); confirmBox(`ลบ "${a.name}"?`, a.used ? `บัญชีนี้มีรายการแล้ว จึงจะถูกปิดและซ่อน ประวัติยังอยู่ ยอด ฿${n2(a.balance)} จะไม่นับในยอดรวม และเปิดใหม่ได้ในหน้าตั้งค่า` : 'บัญชีนี้ยังไม่มีรายการ จะถูกลบถาวร', a.used ? 'ปิดบัญชี' : 'ลบ', () => change('deleteAccount', id)); },
