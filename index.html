@@ -377,7 +377,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.54'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.55'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -846,7 +846,7 @@ function planOut() {
 }
 function planMore() {
   const list = planDebts(), total = planTotal(list), r = debtPlan(list, total), guess = list.filter(a => a.guess).length, none = list.filter(a => acc(a.id).noRate).length, top = r.order[0], t = list.find(a => a.id === top.id), step = total >= 20000 ? 5000 : 1000;
-  const what = [total - step, total + step, total + 2 * step].filter(v => v > 0).map(v => { const x = debtPlan(list, v); return `<tr><td class="num">${n0(v)}</td><td class="r">${x.months === null ? 'ไม่หมด' : yearText(x.months)}</td><td class="r num">${x.months === null ? '–' : n0(x.cost)}</td></tr>`; }).join('');
+  const what = [total - step, total + step, total + 2 * step].filter(v => v > 0).map(v => { const x = debtPlan(list, v); return `<tr><td class="num">${n0(v)}${x.short >= 1 ? '<br><span class="small expense">ไม่พอจ่ายบิลครบ</span>' : ''}</td><td class="r">${x.months === null ? 'ไม่หมด' : x.short >= 1 ? '–' : yearText(x.months)}</td><td class="r num">${x.months === null || x.short >= 1 ? '–' : n0(x.cost)}</td></tr>`; }).join('');
   return `<table class="cats cut" style="margin-top:14px"><tbody><tr><th>ถ้าจ่ายเดือนละ</th><th class="r">หมดใน</th><th class="r">ดอกเบี้ยรวม</th></tr>${what}</tbody></table>
     <div class="cbox"><h3>โปะก้อนนี้ก่อน</h3><p class="say">${esc(acc(t.id).name)} <span class="small muted">${t.rate}% · เหลือ ${n0(t.balance)}</span></p><p class="small muted">${r.extra >= 1 ? `จ่ายบิลทุกใบก่อน แล้วโปะเพิ่มก้อนนี้เดือนละ ~${n0(r.extra)}` : 'ตอนนี้เงินพอดีหรือไม่พอบิล มีเงินเหลือเมื่อไรให้ลงก้อนนี้ก่อน'}</p></div>
     <div class="cbox"><h3>ลำดับและเดือนที่หมด</h3><table class="cats"><tbody>${r.order.map((o, i) => { const a = acc(o.id); return `<tr><td>${i + 1}. ${esc(a.name)} <span class="small muted">${a.noRate ? 'ยังไม่ใส่ดอกเบี้ย' : a.rate + '%'}</span></td><td class="r num">${n0(a.balance)}</td><td class="r small">${o.end ? (e => `${MON[+e.slice(5) - 1]} ${(+e.slice(0, 4) + 543) % 100}`)(planEnd(o.end)) : '–'}</td></tr>`; }).join('')}</tbody></table>
@@ -1049,7 +1049,7 @@ function homeView() {
   const allYear = D.txs.filter(t => t.date.startsWith(year + '-')), inYear = allYear.filter(inHand);
   const kpi = (k, name) => `<div class="kpi" style="--c:var(--${k})"><span class="small muted">${name}เฉลี่ย/เดือน</span><b class="num">${n0(sum(k) / active)}</b><span class="small muted">ทั้งปี ${n0(sum(k))}${k === 'flow' ? `<br>${flowNote(sum('income') - sum('expense'), sum('debt'))}` : ''}</span></div>`;
   const share = MAIN.map(t => ({ name: TYPES[t].name, v: sum(t), c: TYPES[t].c })).filter(i => i.v > 0);
-  return `<div class="stack">${heroCard()}<div class="g2">${moveCard()}${shareCard()}</div>
+  return `<div class="stack">${heroCard()}${open('debt').some(a => a.balance > 0 && !a.auto) ? '<button class="btn" data-act="closeDay">🌙 ปิดวัน · คืนนี้ควรโอนเข้าหนี้เท่าไร</button>' : ''}<div class="g2">${moveCard()}${shareCard()}</div>
     <div class="head" style="margin:8px 0 0"><h2 style="font-size:19px">ภาพรวมทั้งปี</h2><select data-change="year" aria-label="เลือกปี" style="width:130px">${years.map(y => `<option value="${y}" ${y === year ? 'selected' : ''}>ปี ${y + 543}</option>`).join('')}</select></div>
     <div class="g4 ${sum('flow') < 0 ? 'two' : 'three'}">${kpi('income', 'รายรับ')}${kpi('expense', 'รายจ่าย')}${sum('flow') < 0 ? '' : kpi('flow', 'เงินในมือเพิ่ม')}</div>
     ${!share.length ? `<section class="card empty">ยังไม่มีรายการในปีนี้<br><br><button class="btn main" data-act="newTx">จดรายการแรก</button></section>` : `
@@ -1428,6 +1428,41 @@ function payForm(id) {
     <div class="row"><label class="f">จ่ายจาก<select name="from" required>${accountOptions(['asset'], mainAccount(), usage('from', t => t.type === 'transfer' && acc(t.to)?.section === 'debt'))}</select></label>${dateField()}</div><label class="f">รายละเอียด (ไม่บังคับ)<input name="note" maxlength="200"></label>${footer('บันทึกการจ่าย')}</form>`);
   onSubmit($('form', dlg), async v => { await change('payDebt', { ...v, to: id, amount: parseNum(v.amount), interest: parseNum(v.interest) }); dlg.close(); });
 }
+/**
+ * ปิดวัน: คืนนี้ควรโอนเข้าหนี้เท่าไร = เงินสดและธนาคาร − เงินสำรอง (keep) − บิลถึงพรุ่งนี้ (bills) ไม่เกินยอดหนี้ (owe) และเงินในบัญชีที่ใช้โอน (inAcc)
+ * other = ส่วนที่โอนเพิ่มได้ แต่อยู่ในเงินสดหรือบัญชีอื่น
+ */
+function dayClose(have, keep, bills, owe, inAcc) {
+  const want = Math.max(0, Math.min(Math.round((have - keep - bills) * 100) / 100, owe)), raw = Math.max(0, Math.min(want, inAcc)), pay = raw === owe ? owe : Math.floor(raw);
+  return { pay, other: Math.max(0, Math.floor(want - pay)) };
+}
+function closeDayForm() {
+  const debts = open('debt').filter(a => a.balance > 0 && !a.auto).sort((x, y) => (y.rate || 0) - (x.rate || 0) || x.balance - y.balance);
+  if (!debts.length) return toast('ไม่มีหนี้ที่ต้องจ่ายเอง');
+  // หลังเที่ยงคืนยังนับเป็นงานของเมื่อวาน
+  const late = new Date().getHours() < 5, day = late ? new Date(Date.parse(D.today) - 864e5).toISOString().slice(0, 10) : D.today, list = D.txs.filter(t => t.date === day), g = grabStats(list);
+  const swiped = list.reduce((n, t) => t.type === 'expense' && isDebt(t.from) && D.grab.cost.some(c => c.name === t.category) ? n + t.amount : n, 0);
+  const group = a => D.groups.find(x => x.id === a.groupId)?.name || '', banks = open('asset').filter(a => a.balance > 0 && !/wallet|วอลเล็?ท|เงินสด/i.test(group(a))).sort((x, y) => y.balance - x.balance);
+  let keep = '1000'; try { keep = localStorage.getItem('skw_keep') ?? '1000'; } catch (e) { /* ใช้ค่าเริ่มต้น */ }
+  const row = (name, v) => `<div style="display:flex;justify-content:space-between;gap:12px;margin-top:6px"><span>${name}</span><b class="num">${v}</b></div>`;
+  modal('ปิดวัน ' + dayMon(day), `<form><div>${row('🚗 Grab หลังหักต้นทุน', minus(Math.round((g.got - g.cost) * 100) / 100))}${swiped ? row('รูดบัตรจ่ายต้นทุน Grab', n2(Math.round(swiped * 100) / 100)) : ''}${row('มีเงินสดและธนาคาร', n2(D.plan.have))}<div id="cdsum"></div></div>
+    <label class="f">เงินสำรองติดตัว (บาท)<input name="keep" class="num" inputmode="decimal" autocomplete="off" value="${esc(keep)}"></label>
+    <div class="row"><label class="f">โอนเข้า<select name="to">${debts.map(a => `<option value="${a.id}">${esc(a.name)} ${a.rate ? a.rate + '%' : ''} (${n0(a.balance)})</option>`).join('')}</select></label><label class="f">โอนจาก<select name="from" required>${accountOptions(['asset'], banks[0]?.id || mainAccount())}</select></label></div>
+    <label class="f">ควรโอนคืนนี้ (บาท)<input class="amount num" name="amount" inputmode="decimal" required autocomplete="off" placeholder="0"></label><div id="cdnote"></div>
+    <p class="small muted">โอนเงินจริงในแอปธนาคารก่อน แล้วค่อยกดจด</p>${footer('โอนแล้ว จดรายการ')}</form>`);
+  const form = $('form', dlg), f = form.elements; let typed = false;
+  const draw = () => {
+    const to = acc(f.to.value), from = acc(f.from.value), spare = Math.max(0, parseNum(f.keep.value) || 0), rest = a => Math.max(0, (a.need || 0) - (a.paid || 0)), due = open('debt').filter(a => a.balance > 0 && a.due && !a.auto && !isPaid(a) && a.id !== to.id);
+    const near = due.filter(a => a.daysLeft <= 1), next = due.filter(a => a.daysLeft > 1 && a.daysLeft <= 3), sum = x => x.reduce((n, a) => n + rest(a), 0), miss = near.filter(a => !a.need).length;
+    const r = dayClose(D.plan.have, spare, sum(near), to.balance, from ? Math.max(0, from.balance) : 0), done = D.txs.reduce((n, t) => t.type === 'transfer' && t.to === to.id && t.date >= day ? n + t.amount : n, 0);
+    $('#cdsum', dlg).innerHTML = (near.length ? row(`กันไว้จ่ายบิลถึงพรุ่งนี้ <span class="small muted">${near.map(a => esc(a.name)).join(', ')}</span>`, n2(sum(near))) : '') + (miss ? `<p class="small muted">มี ${miss} บิลที่ยังไม่ใส่ยอด ยังไม่ได้กันเงินให้</p>` : '') + (done ? row(`โอนเข้า ${esc(to.name)} แล้ว`, n2(Math.round(done * 100) / 100)) : '');
+    if (!typed) f.amount.value = r.pay || '';
+    $('#cdnote', dlg).innerHTML = (!r.pay && !r.other ? '<p><b>คืนนี้ไม่ต้องโอน</b> เก็บเงินไว้เป็นเงินสำรองและจ่ายบิลก่อน</p>' : '') + (r.other ? `<p class="small">โอนเพิ่มได้อีก <b class="num">${n0(r.other)}</b> แต่อยู่ในเงินสดหรือบัญชีอื่น</p>` : '') + (next.length ? `<p class="small muted">บิลถัดไปใน 3 วัน รวม ${n0(sum(next))} (${next.map(a => esc(a.name)).join(', ')})</p>` : '');
+  };
+  form.addEventListener('input', e => { if (e.target.name === 'amount') typed = true; else { if (e.target.name === 'keep') try { localStorage.setItem('skw_keep', e.target.value); } catch (x) { /* จำไม่ได้ก็ใช้ต่อได้ */ } draw(); } });
+  onSubmit(form, async v => { await change('payDebt', { to: v.to, from: v.from, amount: parseNum(v.amount), interest: '', date: D.today, note: '' }); dlg.close(); });
+  draw();
+}
 /** ป้อนยอดหนี้ที่เห็นในแอปของเจ้าหนี้ ระบบแยกดอกเบี้ยให้ ถ้าเกินที่ควรเป็นต้องเลือกก่อนว่าเป็นอะไร */
 function syncForm(id) {
   const a = acc(id), due = a.accrued || 0, max = a.accrueMax || 0, r2 = v => Math.round(v * 100) / 100;
@@ -1591,7 +1626,7 @@ const attempt = async (el, fn) => { el.disabled = true; try { await fn(); } catc
 const ACT = {
   go: goTo, close: () => dlg.close(),
   update: () => window.open(D.settings.webUrl, '_top'), // หน้าเว็บอยู่ในกรอบของ Google รีโหลดตัวเองไม่ได้ ต้องเปิดลิงก์ใหม่ทั้งหน้า
-  newTx: () => txForm(), editTx: id => { const t = allTxs().find(x => x.id === id); t.type === 'adjust' ? adjustMenu(t) : txForm(t); },
+  closeDay: () => closeDayForm(), newTx: () => txForm(), editTx: id => { const t = allTxs().find(x => x.id === id); t.type === 'adjust' ? adjustMenu(t) : txForm(t); },
   opening: openingForm, toOpening: (id, el) => attempt(el, async () => { await change('adjustToOpening', id); dlg.close(); }),
   delTx: id => { const t = allTxs().find(x => x.id === id); confirmBox('ลบรายการนี้?', `${t.category || TYPES[t.type].name} ฿${n2(t.amount)} วันที่ ${dateText(t.date)} ${t.note} ยอดบัญชีจะคำนวณใหม่`, 'ลบ', () => change('deleteTx', id)); },
   more: () => { shown += 200; $('#txlist').innerHTML = txList(); },
