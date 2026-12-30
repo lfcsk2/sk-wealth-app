@@ -378,7 +378,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.58'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.59'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -1258,6 +1258,43 @@ function homeView() {
     <section class="card"><div class="head"><h2>รายละเอียดต่อเดือน</h2><span class="small muted">สีเข้ม = ยอดมาก</span></div>${heatTable(rows, inYear, active)}${cutNote(allYear)}</section>`}</div>`;
 }
 const WEEK = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+/**
+ * ช่วงที่ใช้เทียบค่าใช้จ่ายเฉลี่ยต่อวัน: สัปดาห์นี้ (เริ่มวันจันทร์ เฉพาะเมื่อดูเดือนปัจจุบัน) เดือนที่ดู และเดือนก่อนหน้า
+ * หารด้วยจำนวนวันที่ผ่านมาแล้วรวมวันนี้ และไม่นับวันก่อนวันแรกที่จดรายจ่าย (first) days = 0 คือยังไม่มีข้อมูลช่วงนั้น
+ */
+function avgPeriods(month, today, first) {
+  const DAY = 86400000, iso = n => new Date(n).toISOString().slice(0, 10), [y, m] = month.split('-').map(Number), now = month === today.slice(0, 7);
+  const span = (key, from, to) => { from = first > from ? first : from; to = to < today ? to : today; return { key, from, to, days: first && from <= to ? (Date.parse(to) - Date.parse(from)) / DAY + 1 : 0 }; };
+  const whole = (key, by) => span(key, iso(Date.UTC(y, m - 1 + by, 1)), iso(Date.UTC(y, m + by, 0)));
+  return [...(now ? [span('week', iso(Date.parse(today) - (new Date(today).getUTCDay() + 6) % 7 * DAY), today)] : []), whole('month', 0), whole('prev', -1)];
+}
+/** รายจ่ายแต่ละหมวดในแต่ละช่วง: sum = ยอดรวม used = จำนวนวันที่จ่ายจริง avg = เฉลี่ยต่อวันของทั้งช่วง เรียงตามเดือนที่ดู */
+function avgRows(txs, periods) {
+  const by = {}, main = periods.findIndex(p => p.key === 'month');
+  txs.filter(t => t.type === 'expense').forEach(t => periods.forEach((p, i) => {
+    if (!p.days || t.date < p.from || t.date > p.to) return;
+    const c = (by[t.category] = by[t.category] || periods.map(() => ({ sum: 0, on: new Set() })))[i]; c.sum += t.amount; c.on.add(t.date);
+  }));
+  return Object.entries(by).map(([name, cells]) => ({ name, cells: cells.map((c, i) => ({ sum: Math.round(c.sum * 100) / 100, used: c.on.size, avg: periods[i].days ? c.sum / periods[i].days : 0 })) }))
+    .sort((a, b) => b.cells[main].avg - a.cells[main].avg || b.cells[0].avg - a.cells[0].avg || b.cells[main + 1].avg - a.cells[main + 1].avg);
+}
+const avgData = () => { const txs = D.txs.filter(t => t.type === 'expense' && inHand(t)), periods = avgPeriods(month, D.today, txs.reduce((a, t) => !a || t.date < a ? t.date : a, '')); return { periods, rows: avgRows(txs, periods) }; };
+const avgName = p => p.key === 'week' ? 'สัปดาห์นี้' : p.key === 'prev' ? 'เดือนก่อน' : month === D.today.slice(0, 7) ? 'เดือนนี้' : monShort(month), avgNum = v => v >= 1 ? n0(v) : v > 0 ? '<1' : '–';
+function avgCard() {
+  const { periods, rows } = avgData();
+  if (!rows.length) return '';
+  const cells = list => list.map((c, i) => `<td class="r num">${periods[i].key === 'month' ? `<b>${avgNum(c.avg)}</b>` : avgNum(c.avg)}</td>`).join('');
+  const all = periods.map((p, i) => ({ avg: rows.reduce((n, r) => n + r.cells[i].avg, 0) }));
+  return `<section class="card"><div class="head"><h2>ใช้เฉลี่ยวันละ</h2><span class="small muted">บาทต่อวัน · แตะเพื่อดูละเอียด</span></div>
+    <table class="cats" id="avgtable"><thead><tr><th>ประเภท</th>${periods.map(p => `<th class="r">${avgName(p)}<br><span class="small muted">${p.days ? p.days + ' วัน' : 'ไม่มีข้อมูล'}</span></th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr class="tap" data-act="avg" data-id="${esc(r.name)}"><td><button aria-label="ดูค่าเฉลี่ย ${esc(r.name)}">${esc(r.name)} <span class="muted">›</span></button></td>${cells(r.cells)}</tr>`).join('')}<tr><td><b>รวมทุกประเภท</b></td>${cells(all)}</tr></tbody></table>
+    <p class="small muted" style="margin-top:8px">หารด้วยจำนวนวันที่ผ่านมาแล้ว รวมวันนี้และวันที่ไม่ได้จ่าย</p></section>`;
+}
+function avgForm(name) {
+  const { periods, rows } = avgData(), row = rows.find(r => r.name === name), line = (k, v, b) => `<tr><td>${k}</td><td class="r num">${b ? `<b>${v}</b>` : v}</td></tr>`;
+  if (!row) return;
+  modal(name, `${periods.map((p, i) => { const c = row.cells[i]; return !p.days ? '' : `<h3 style="margin-top:14px">${avgName(p)} <span class="small muted">${p.from === p.to ? dateText(p.from) : weekText(p)}</span></h3>${c.used ? `<table class="cats"><tbody>${line('เฉลี่ยวันละ', n2(Math.round(c.avg * 100) / 100), true)}${line('ยอดรวม', n2(c.sum))}${line('วันที่จ่าย', `${c.used} จาก ${p.days} วัน`)}${line('เฉลี่ยเฉพาะวันที่จ่าย', n2(Math.round(c.sum / c.used * 100) / 100))}</tbody></table>` : '<p class="muted">ไม่ได้จ่าย</p>'}`; }).join('')}
+    <div class="actions"><button class="btn" data-act="cat" data-id="${esc('expense|' + name)}">ดูรายการ ${monthText(month)}</button></div>`);
+}
 /** ตารางแยกวันของเดือน: มีเฉพาะวันที่มีรายรับ รายจ่าย หรือการจ่าย/ก่อหนี้ */
 function dayCard(list) {
   const used = list.filter(t => MAIN.includes(t.type) || debtPaid(t) || lent(t)), days = [...new Set(used.map(t => t.date))].sort();
@@ -1425,7 +1462,7 @@ function monthView() {
       const parts = cats.slice(0, SLICES.length).map((c, i) => ({ name: c[0], v: c[1], c: color(i) })); if (rest) parts.push({ name: 'ที่เหลือรวมกัน', v: rest, c: '#9aa3b0' });
       return `<section class="card sechead" style="--c:${TYPES[t].c}"><h2>${TYPES[t].name}</h2>${donut(parts, 'สัดส่วน' + TYPES[t].name)}<table class="cats"><tbody>${cats.map((c, i) => `<tr class="tap" data-act="cat" data-id="${esc(t + '|' + c[0])}"><td><button aria-label="ดูรายการ ${esc(c[0])}"><i class="dot" style="--c:${color(i)}"></i>${esc(c[0])} <span class="muted">›</span></button></td><td class="r num">${n2(c[1])}</td><td class="r num muted">${(c[1] / v[t] * 100).toFixed(0)}%</td></tr>`).join('')}</tbody></table>${t === 'income' ? portBox(list) : ''}</section>`;
     }).join('')}</div>
-    ${grabCard(list)}${dayCard(list)}${unexplainedCard(list)}
+    ${grabCard(list)}${avgCard()}${dayCard(list)}${unexplainedCard(list)}
     <div><button class="btn" data-act="monthTxs">ดูรายการของเดือนนี้</button></div></div>`;
 }
 const flowText = t => t.type === 'adjust' ? accName(t.to) : [accName(t.from), accName(t.to)].filter(Boolean).join(' → ');
@@ -1847,7 +1884,7 @@ const attempt = async (el, fn) => { el.disabled = true; try { await fn(); } catc
 const ACT = {
   go: goTo, close: () => dlg.close(),
   update: () => window.open(D.settings.webUrl, '_top'), // หน้าเว็บอยู่ในกรอบของ Google รีโหลดตัวเองไม่ได้ ต้องเปิดลิงก์ใหม่ทั้งหน้า
-  closeDay: () => closeDayForm(), newTx: () => txForm(), editTx: id => { const t = allTxs().find(x => x.id === id); t.type === 'adjust' ? adjustMenu(t) : txForm(t); },
+  avg: name => avgForm(name), closeDay: () => closeDayForm(), newTx: () => txForm(), editTx: id => { const t = allTxs().find(x => x.id === id); t.type === 'adjust' ? adjustMenu(t) : txForm(t); },
   opening: openingForm, toOpening: (id, el) => attempt(el, async () => { await change('adjustToOpening', id); dlg.close(); }),
   delTx: id => { const t = allTxs().find(x => x.id === id); confirmBox('ลบรายการนี้?', `${t.category || TYPES[t.type].name} ฿${n2(t.amount)} วันที่ ${dateText(t.date)} ${t.note} ยอดบัญชีจะคำนวณใหม่`, 'ลบ', () => change('deleteTx', id)); },
   more: () => { shown += 200; $('#txlist').innerHTML = txList(); },
