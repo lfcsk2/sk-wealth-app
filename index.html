@@ -270,6 +270,7 @@ table.heat tr.sum td { font-weight: 600; }
 .drow.due { padding-left: 12px; padding-right: 12px; } .drow.soon { background: var(--soon); } .drow.done { background: var(--done); } .drow.lend { background: var(--lend); } .drow.lend .md { color: var(--ink); } b.lend { color: var(--lend-ink); } .drow.near { box-shadow: inset 5px 0 #f0c419; } .drow.late { background: var(--late); } .drow.late .md, .drow.soon .md, .drow.done .md { color: var(--ink); }
 .drow .nm { font-weight: 500; overflow-wrap: anywhere; } .drow .vl { text-align: right; font-weight: 600; font-size: 16px; }
 .drow .md { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2); min-width: 0; flex-wrap: wrap; } .drow .meter { flex: 1; height: 8px; border-radius: 4px; margin: 0; min-width: 40px; } .drow .rt { width: 48px; }
+.todo { display: flex; gap: 10px; align-items: flex-start; width: 100%; min-width: 0; padding: 11px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; } .todo:last-child { border-bottom: 0; } .todo:hover { background: var(--page); } .todo .tx { flex: 1; min-width: 0; overflow-wrap: anywhere; } .todo small { display: block; font-size: 13px; color: var(--ink2); } .todo .sd { font-weight: 600; font-size: 16px; }
 summary { cursor: pointer; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-weight: 500; } details[open] > summary { margin-bottom: 16px; }
 .empty { text-align: center; color: var(--ink2); padding: 28px 12px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -377,7 +378,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.57'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.58'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -856,14 +857,14 @@ function planMore() {
 /**
  * จำลองเงินต่อเดือน n เดือน list = [{ bal, rate, pay, pct, fee, turn, limit, last }] spare = รายรับ − ค่าใช้จ่าย
  * ทุกเดือน: บวกดอกเบี้ย จ่ายตามบิล (pay หรือ pct ของหนี้ เอาที่มากกว่า) เงินขาดกดคืนจากใบที่ turn และถูกสุดก่อน เงินเหลือโปะดอกเบี้ยสูงสุด
- * ใบที่ไม่รู้วงเงิน กดคืนได้ไม่เกินยอดหนี้ตอนเริ่ม lack = ส่วนที่ยังขาดแม้กดหมดทุกใบ back = วงเงินที่ได้คืนจากการจ่ายเดือนนั้น
+ * ใบที่ไม่รู้วงเงิน กดคืนได้ไม่เกินยอดหนี้ตอนเริ่ม extra[m] = เงินก้อนที่เข้าเดือนนั้น lack = ส่วนที่ยังขาดแม้กดหมดทุกใบ back = วงเงินที่ได้คืนจากการจ่ายเดือนนั้น
  */
-function moneyFlow(list, spare, n) {
+function moneyFlow(list, spare, n, extra = []) {
   const d = list.map(a => ({ ...a, cap: a.limit || a.bal })), sum = f => d.reduce((t, a) => t + f(a), 0), cost = a => (a.fee || 0) + a.rate / 1200, rows = [];
   for (let m = 0; m < n; m++) {
     let paid = 0, back = 0, int = 0, fees = 0, draw = 0;
     d.forEach(a => { a.int = a.bal * a.rate / 1200; a.bal += a.int; a.paid = Math.min(a.bal, Math.max(a.pay, a.bal * (a.pct || 0))); a.bal -= a.paid; int += a.int; paid += a.paid; if (a.turn) back += Math.max(0, a.paid - a.int) / (1 + (a.fee || 0)); });
-    let cash = spare - paid;
+    let cash = spare + (extra[m] || 0) - paid;
     [...d].filter(a => a.turn).sort((x, y) => (x.last ? 1 : 0) - (y.last ? 1 : 0) || cost(x) - cost(y)).forEach(a => { const use = Math.min(Math.max(0, -cash), Math.max(0, a.cap - a.bal) / (1 + (a.fee || 0))); a.bal += use * (1 + (a.fee || 0)); fees += use * (a.fee || 0); draw += use; cash += use; });
     [...d].sort((x, y) => y.rate - x.rate || x.bal - y.bal).forEach(a => { const x = Math.min(Math.max(0, cash), a.bal); a.bal -= x; cash -= x; });
     rows.push({ paid, back, int, fees, draw, lack: cash < -0.5 ? -cash : 0, debt: sum(a => a.bal), next: sum(a => a.bal * a.rate / 1200), each: d.map(a => ({ id: a.id, paid: a.paid, int: a.int })) });
@@ -906,7 +907,7 @@ function trendCard() {
     <details data-est="trend" ${estOpen.trend ? 'open' : ''}><summary>ดูทีละเดือน</summary><table class="cats cut"><tbody><tr><th>สิ้นเดือน</th><th class="r">หนี้</th><th class="r">ดอกเบี้ย/เดือน</th></tr>${pts.map((p, i) => `<tr><td>${i === 0 ? 'ก่อนเริ่มจด' : i === pts.length - 1 ? 'วันนี้' : monthText(p.day.slice(0, 7))}</td>${['debt', 'int'].map(k => `<td class="r num">${n0(p[k])}${i ? `<br><span class="small">${moved(pts[i - 1][k], p[k])}</span>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table></details>`;
 }
 function estBody() {
-  const v = estVals(), list = estDebts(), income = v.salary + v.grab + v.forex, rows = moneyFlow(list, income - v.living, 6), r = rows[0], owe = list.reduce((n, a) => n + a.bal, 0), int0 = list.reduce((n, a) => n + a.bal * a.rate / 1200, 0), gap = income - v.living - r.paid;
+  const v = estVals(), list = estDebts(), income = v.salary + v.grab + v.forex, plain = moneyFlow(list, income - v.living, 6), r = plain[0], lm = lumpMonths(lumps(), D.today, 6), big = lm.add.some(Boolean), rows = big ? moneyFlow(list, income - v.living, 6, lm.add) : plain, owe = list.reduce((n, a) => n + a.bal, 0), int0 = list.reduce((n, a) => n + a.bal * a.rate / 1200, 0), gap = income - v.living - r.paid;
   const group = (turn, name, note) => {
     const l = list.filter(a => a.turn === turn).map(a => ({ ...a, ...r.each.find(x => x.id === a.id) })).sort((x, y) => y.paid - x.paid), sum = k => l.reduce((n, a) => n + a[k], 0), key = turn ? 'turn' : 'fix';
     return l.length ? `<details data-est="${key}" ${estOpen[key] ? 'open' : ''} style="margin-top:10px"><summary>${name} ${l.length} รายการ<br><span class="small">จ่าย <b class="num">${n0(sum('paid'))}</b> · เป็นดอก <b class="num expense">${n0(sum('int'))}</b>${turn ? ` · ได้วงเงินคืน <b class="num income">${n0(r.back)}</b>` : ''}</span></summary><p class="small muted">${note}</p>
@@ -916,24 +917,27 @@ function estBody() {
   return `${group(false, 'จ่ายอย่างเดียว', 'จ่ายแล้วกดคืนไม่ได้ ต้องหาเงินมาจ่ายเต็มจำนวน')}${group(true, 'จ่ายวน', 'จ่ายแล้วได้วงเงินคืนตามเงินต้นที่ลด หักค่ากดแล้ว')}
     <div class="cbox"><h3>สรุปต่อเดือน</h3><table class="cats"><tbody>${estLine('รายรับรวม', n0(income))}${estLine('หัก ค่ากินอยู่และอื่น ๆ', '−' + n0(v.living))}${estLine('หัก จ่ายหนี้ทั้งหมด', '−' + n0(r.paid))}${estLine(`<b>${gap < 0 ? 'เงินขาด' : 'เงินเหลือ'}</b>`, `<b class="${gap < 0 ? 'expense' : 'income'}">${n0(Math.abs(gap))}</b>`)}${r.draw >= 0.5 ? estLine(`กดคืนจากวงเงิน${r.fees >= 0.5 ? ` <span class="small muted">ค่ากด ~${n0(r.fees)}</span>` : ''}`, n0(r.draw)) : ''}${r.lack ? estLine('<b>ยังขาดอีก</b>', `<b class="expense">${n0(r.lack)}</b>`) : ''}</tbody></table>
       <p class="say" style="margin-top:10px">${r.lack ? 'วงเงินไม่พอ จ่ายบิลไม่ครบ' : net >= 0 ? `หนี้ลดสุทธิเดือนละ <span class="income num">${n0(net)}</span>` : `หนี้เพิ่มเดือนละ <span class="expense num">${n0(-net)}</span>`}</p></div>
-    <div class="cbox"><h3>ถ้าทำได้แบบนี้ 6 เดือน</h3><table class="cats cut"><tbody><tr><th>อีก</th><th class="r">หนี้</th><th class="r">ดอกเบี้ย/เดือน</th><th class="r">ต้องกดคืน</th></tr>${(lack < 0 ? rows : rows.slice(0, lack)).map((x, i) => `<tr><td>${i + 1} เดือน</td><td class="r num">${n0(x.debt)}</td><td class="r num">${n0(x.next)}</td><td class="r num">${x.draw >= 0.5 ? n0(x.draw) : '–'}</td></tr>`).join('')}</tbody></table>${lack >= 0 ? `<p class="expense"><b>เดือนที่ ${lack + 1} วงเงินไม่พอ ขาด ${n0(rows[lack].lack)}</b></p>` : `<p style="margin-top:8px">หนี้ ${moved(owe, rows[5].debt)}<br>ดอกเบี้ยต่อเดือน ${moved(int0, rows[5].next)}</p>`}
+    <div class="cbox"><h3>ถ้าทำได้แบบนี้ 6 เดือน</h3><table class="cats cut"><tbody><tr><th>สิ้นเดือน</th><th class="r">หนี้</th><th class="r">ดอกเบี้ย/เดือน</th><th class="r">ต้องกดคืน</th></tr>${(lack < 0 ? rows : rows.slice(0, lack)).map((x, i) => `<tr><td>${monShort(lm.months[i])}${lm.add[i] ? `<br><span class="small income">+${n0(lm.add[i])}</span>` : ''}</td><td class="r num">${n0(x.debt)}</td><td class="r num">${n0(x.next)}</td><td class="r num">${x.draw >= 0.5 ? n0(x.draw) : '–'}</td></tr>`).join('')}</tbody></table>${lack >= 0 ? `<p class="expense"><b>${monShort(lm.months[lack])} วงเงินไม่พอ ขาด ${n0(rows[lack].lack)}</b></p>` : `<p style="margin-top:8px">หนี้ ${moved(owe, rows[5].debt)}<br>ดอกเบี้ยต่อเดือน ${moved(int0, rows[5].next)}</p>${big && !plain.some(x => x.lack) ? `<p class="small">เงินก้อนช่วยให้หนี้น้อยลง <b class="num">${n0(plain[5].debt - rows[5].debt)}</b> และดอกเบี้ยเดือนละ <b class="num">${n0(plain[5].next - rows[5].next)}</b> เทียบกับไม่มี</p>` : ''}`}
       <p class="small muted">คิดว่าจ่ายเท่าบิลตอนนี้ทุกเดือน ไม่รูดเพิ่ม เงินที่ขาดกดจากใบที่ถูกสุดก่อน${list.some(a => a.guess) ? ' · ใบที่ไม่รู้ยอดบิลคิด 3% ของหนี้' : ''}${list.some(a => a.turn && !a.limit) ? ' · ใบที่ไม่ใส่วงเงิน คิดว่ากดคืนได้เท่าที่จ่ายเงินต้น' : ''}</p></div>`;
 }
 function estBoard() {
   const v = estVals();
   return `${trendCard()}<div class="cbox"><h3>รายรับและรายจ่ายต่อเดือน</h3><p class="small muted" style="margin:0 0 10px">เว้นว่าง = ใช้ค่าจากที่จดจริง · Forex เดือนนี้ ${minus(Math.round(D.txs.filter(t => traded(t) && acc(t.to)?.section === 'invest' && t.date.startsWith(D.today.slice(0, 7))).reduce((n, t) => n + t.amount, 0)))} ยังไม่นับให้เพราะไม่แน่นอน</p>
     <div class="row">${EST.map(([k, name]) => `<label class="f">${name}<input class="num" data-estin="${k}" inputmode="decimal" autocomplete="off" value="${esc(v.mine[k] ?? '')}" placeholder="${n0(v.auto[k])}"></label>`).join('')}</div><button class="btn sm" style="margin-top:10px" data-act="saveEst">จำตัวเลขนี้ไว้</button></div>
-    <div id="estbody">${estBody()}</div><div class="cbox"><button class="btn" data-act="kinds">แบ่งกลุ่มหนี้และค่ากด</button></div>`;
+    <div id="estbody">${estBody()}</div>${lumpBox()}<div class="cbox"><button class="btn" data-act="cards">ตั้งค่าบัตรและหนี้</button></div>`;
 }
-function kindsForm() {
-  const list = open('debt').filter(a => a.balance > 0 && !a.auto).sort((x, y) => y.balance - x.balance), rules = drawRules();
-  modal('แบ่งกลุ่มหนี้', `<form><p class="muted">ติ๊ก "กดคืนได้" เฉพาะใบที่จ่ายแล้วกดเงินออกมาได้อีก</p>${list.map(a => `<div style="display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;border-top:1px solid var(--line);padding:10px 0"><b style="flex:1 1 130px">${esc(a.name)}</b><button type="button" class="chip" data-turn="${a.id}" aria-pressed="${canTurn(a)}">กดคืนได้</button><label class="small muted" style="display:flex;align-items:center;gap:6px">ค่ากด %<input name="fee_${a.id}" class="num" inputmode="decimal" autocomplete="off" style="width:76px;height:36px" value="${rules.fees[a.id] ?? ''}" placeholder="${rules.fees[a.id] === undefined ? +(cashFee(a) * 100).toFixed(2) : ''}"></label></div>`).join('')}${footer('บันทึก')}</form>`);
-  const form = $('form', dlg);
-  form.addEventListener('click', e => { const b = e.target.closest('[data-turn]'); if (b) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); });
-  onSubmit(form, async () => {
-    const fees = {}; list.forEach(a => { const v = form.elements['fee_' + a.id].value.trim(); fees[a.id] = v === '' ? '' : parseNum(v); });
-    await change('setForecast', { turn: [...form.querySelectorAll('[data-turn][aria-pressed=true]')].map(b => b.dataset.turn), fix: [...form.querySelectorAll('[data-turn][aria-pressed=false]')].map(b => b.dataset.turn), fees }); dlg.close();
-  });
+/** เงินก้อนครั้งเดียว (เช่น โบนัส) ลงเดือนไหนของตาราง: ครึ่งหลังของเดือนเริ่มนับที่เดือนหน้า เดือนนี้ที่ยังไม่เข้านับในแถวแรก เดือนที่ผ่านแล้วไม่นับ */
+function lumpMonths(list, today, n) {
+  const [y, m, d] = today.split('-').map(Number), now = y * 12 + m - 1, base = d > 15 ? now + 1 : now, add = Array(n).fill(0);
+  list.forEach(x => { const [a, b] = x.month.split('-').map(Number), at = a * 12 + b - 1, i = Math.max(0, at - base); if (at >= now && i < n) add[i] += x.amount; });
+  return { add, months: add.map((v, i) => Math.floor((base + i) / 12) + '-' + String((base + i) % 12 + 1).padStart(2, '0')) };
+}
+const lumps = () => D.est?.extra || [], monShort = ym => MON[+ym.slice(5) - 1] + ' ' + (+ym.slice(0, 4) + 543) % 100;
+const lumpBox = () => `<div class="cbox"><h3>เงินก้อนครั้งเดียว</h3>${lumps().map((x, i) => `<div style="display:flex;align-items:center;gap:10px;padding:6px 0"><span style="flex:1">${esc(x.name)} <span class="small muted">${monShort(x.month)}${x.month < D.today.slice(0, 7) ? ' ผ่านแล้ว ไม่นับ' : ''}</span></span><b class="num">${n0(x.amount)}</b><button class="btn sm bad" data-act="delLump" data-id="${i}">ลบ</button></div>`).join('')}<p class="small muted" style="margin:0 0 10px">เช่น โบนัส นับเฉพาะในตาราง 6 เดือน เงินเข้าจริงแล้วให้จดรายรับและลบออกจากที่นี่</p><button class="btn sm" data-act="addLump">+ เพิ่มเงินก้อน</button></div>`;
+function lumpForm() {
+  const now = D.today.slice(0, 7);
+  modal('เพิ่มเงินก้อนครั้งเดียว', `<form><label class="f">ชื่อ<input name="name" required maxlength="40" autocomplete="off" value="โบนัส"></label><div class="row"><label class="f">ยอดสุทธิ (บาท)<input name="amount" class="num" inputmode="decimal" required autocomplete="off"></label><label class="f">เข้าเดือน<select name="month">${Array.from({ length: 13 }, (_, i) => shiftMonth(now, i)).map(m => `<option value="${m}">${monthText(m)}</option>`).join('')}</select></label></div>${footer('บันทึก')}</form>`);
+  onSubmit($('form', dlg), async v => { await change('setForecast', { extra: [...lumps(), { name: v.name, month: v.month, amount: parseNum(v.amount) }] }); dlg.close(); });
 }
 document.addEventListener('input', e => { const k = e.target.dataset?.estin; if (!k) return; estDraft = { ...(estDraft || D.est || {}), [k]: e.target.value.trim() }; $('#estbody').innerHTML = estBody(); });
 const planTop = () => `<div class="chips" style="margin-top:14px">${[['est', 'ประมาณการต่อเดือน'], ['pay', 'แผนปลดหนี้']].map(([k, name]) => `<button class="chip" data-act="planView" data-id="${k}" aria-pressed="${k === planView}">${name}</button>`).join('')}</div>`;
@@ -1014,7 +1018,7 @@ function runBox() {
   return `<details id="runbox" style="margin-top:12px" ${runOpen ? 'open' : ''}><summary><span id="runhead">${runHead(r)}</span></summary><div class="stack" style="gap:12px">
     <div><p class="small muted" style="margin-bottom:6px">เงินที่กดมา จะคืนภายใน</p><div class="chips">${HOLDS.map(([m, name]) => `<button class="chip" data-act="hold" data-id="${m}" aria-pressed="${m === holdMonths}">${name}</button>`).join('')}</div></div>
     <label class="f">คาดว่าหาได้สุทธิวันละ (บาท) เว้นว่าง = เฉลี่ยจริง<input id="runpay" class="num" inputmode="decimal" autocomplete="off" value="${esc(runPay)}" placeholder="${n0(r.pace.week)} / เสาร์อาทิตย์ ${n0(r.pace.end)}"></label>
-    <div id="runbody">${runBody(r)}</div>${open('debt').some(a => a.limit > 0 && !a.auto) ? '<div><button class="btn sm" data-act="buffer">ตั้งค่ากดและทางสุดท้ายของบัตร</button></div>' : ''}</div></details>`;
+    <div id="runbody">${runBody(r)}</div>${open('debt').some(a => a.limit > 0 && !a.auto) ? '<div><button class="btn sm" data-act="cards">ตั้งค่าบัตรและหนี้</button></div>' : ''}</div></details>`;
 }
 document.addEventListener('input', e => { if (e.target.id !== 'runpay') return; runPay = e.target.value.trim(); keepLocal('skw_runpay', runPay); const r = runState(); $('#runhead').innerHTML = runHead(r); $('#runbody').innerHTML = runBody(r); });
 /** สวิตช์หน้าต้องจ่าย: ลองนับเงินรอเข้า ปิดไว้ก่อนทุกครั้งที่เปิดแอป เพราะเงินยังไม่เข้าจริง */
@@ -1066,12 +1070,10 @@ function debtBoard(all, owed) {
     plan = `<table class="cats cut" style="margin-top:14px"><tbody><tr><th>ประเภท</th><th class="r">วงเงิน</th><th class="r">คงเหลือ</th></tr>${limitGroups(cards, D.groups, left).map(g => `<tr><td>${esc(g.name)} <span class="small muted">${g.count} ใบ</span></td><td class="r num">${n0(g.limit)}</td><td class="r num"><b>${f2(g.left)}</b></td></tr>`).join('')}</tbody></table>`;
     empty = 'ยังไม่มีบัตรที่ใส่วงเงิน';
   } else if (debtTab === 'due') {
-    const rest = a => Math.max(0, (a.need || 0) - (a.paid || 0)), key = a => !a.due ? 2000 : isPaid(a) ? 1000 + a.daysLeft : a.daysLeft, wait = owed.filter(a => a.due && !isPaid(a)), soon = wait.filter(a => a.daysLeft <= 10), miss = soon.filter(a => !a.need).length;
+    const rest = restOf, wait = owed.filter(a => a.due && !isPaid(a)), soon = wait.filter(a => a.daysLeft <= 10), miss = soon.filter(a => !a.need).length;
     title = 'ต้องเตรียมเงินภายใน 10 วัน'; big = sum(soon, rest); note = (miss ? `ยังไม่รวม ${miss} รายการที่ยังไม่ใส่ยอดบิล` : soon.length ? `ครบทั้ง ${soon.length} รายการ` : 'ไม่มีรายการครบกำหนด') + `<br>ทุกรายการรอบนี้ ${n0(sum(wait, rest))} บาท · แตะชื่อเพื่อใส่ยอดบิลหรือจดการจ่าย`;
-    // วันเดียวกันเอายอดน้อยขึ้นก่อน ยังไม่ใส่ยอดบิลไว้ท้ายของวันนั้น
-    const size = a => a.need ? rest(a) : 1e12, order = owed.filter(a => !a.auto).sort((x, y) => key(x) - key(y) || size(x) - size(y));
+    const { order, bills } = dueList(owed);
     // เงินถึงรายการไหนเขียวถึงรายการนั้น ที่เหลือฟ้า = ใช้วงเงิน (วิธีไล่อยู่ใน payPlan)
-    const bills = order.filter(a => a.due && !isPaid(a)).map(a => ({ id: a.id, name: a.name, due: a.due, daysLeft: a.daysLeft, need: a.need, rest: rest(a) }));
     const run = (events, go) => payPlan(bills, D.plan.have, events, drawPool(), go);
     const events = waitCash(), can = events.some(e => e.amount > 0), on = planWait && can, base = run([], false), now = on ? run(events, true) : base;
     const state = a => { const s = now.by[a.id]; return !s ? '' : s.uses ? borrowText(s.uses) : s.gap ? `<b class="expense">ขาด ${n0(s.gap)}</b>` : base.by[a.id] && !base.by[a.id].gap ? '<b class="income">เงินพร้อม</b>' : '<b class="income">จ่ายได้เมื่อเงินเข้า</b>'; };
@@ -1186,13 +1188,67 @@ function dayChart(rows, w) {
   return `<svg class="chart" viewBox="0 0 ${w} ${h}" height="${h}" role="img" aria-label="กราฟเส้นสะสมเดือนนี้ รายรับ ${n0(rows[last].income)} รายจ่าย ${n0(rows[last].expense)} บาท">${s}</svg>`;
 }
 const weekChart = (rows, w) => yearChart(rows, w, { slots: Math.max(4, rows.length), wide: 22, label: r => w < 460 && rows.length > 5 ? +r.from.slice(8) : weekText(r), name: r => `จ.–อา. ${weekText(r)}`, aria: 'กราฟรายรับและรายจ่ายรายสัปดาห์ จันทร์ถึงอาทิตย์' });
+/** บิลที่รอจ่าย เรียงตามวันครบกำหนด วันเดียวกันเอายอดน้อยขึ้นก่อน ยังไม่ใส่ยอดบิลไว้ท้ายของวันนั้น */
+const restOf = a => Math.max(0, (a.need || 0) - (a.paid || 0));
+function dueList(owed) {
+  const key = a => !a.due ? 2000 : isPaid(a) ? 1000 + a.daysLeft : a.daysLeft, size = a => a.need ? restOf(a) : 1e12, order = owed.filter(a => !a.auto).sort((x, y) => key(x) - key(y) || size(x) - size(y));
+  return { order, bills: order.filter(a => a.due && !isPaid(a)).map(a => ({ id: a.id, name: a.name, due: a.due, daysLeft: a.daysLeft, need: a.need, rest: restOf(a) })) };
+}
+/** ปิดวันคืนนี้: กันบิลใน 2 วันไว้ก่อน next = บิลวันที่ 3 */
+function closeCalc(to, from, spare) {
+  const due = open('debt').filter(a => a.balance > 0 && a.due && !a.auto && !isPaid(a) && a.id !== to.id), near = due.filter(a => a.daysLeft <= 2), next = due.filter(a => a.daysLeft === 3), sum = x => x.reduce((n, a) => n + restOf(a), 0);
+  return { ...dayClose(D.plan.have, spare, sum(near), to.balance, from ? Math.max(0, from.balance) : 0), near, next, sum };
+}
+const closeDebts = () => open('debt').filter(a => a.balance > 0 && !a.auto).sort((x, y) => (y.rate || 0) - (x.rate || 0) || x.balance - y.balance);
+const closeBanks = () => open('asset').filter(a => a.balance > 0 && !/wallet|วอลเล็?ท|เงินสด/i.test(D.groups.find(x => x.id === a.groupId)?.name || '')).sort((x, y) => y.balance - x.balance);
+const todoRow = (icon, text, act, id = '', side = '') => `<button class="todo" data-act="${act}" data-id="${id}"><span>${icon}</span><span class="tx">${text}</span><span class="num sd">${side}</span></button>`;
+/** หน้าแรก: วันนี้ต้องทำอะไร บิลใน 2 วัน (ไม่มีก็บิลถัดไป) จ่ายจากไหน เงินจะพอไหม และคืนนี้โอนเข้าหนี้เท่าไร */
+function todayCard() {
+  const debts = closeDebts();
+  if (!debts.length) return '';
+  const { bills } = dueList(debts), plan = payPlan(bills, D.plan.have, [], drawPool(), false), near = bills.filter(b => b.daysLeft <= 2), list = near.length ? near : bills.slice(0, 1), when = n => n < 0 ? `เลยกำหนด ${-n} วัน` : n === 0 ? 'วันนี้' : n === 1 ? 'พรุ่งนี้' : `อีก ${n} วัน`;
+  const how = b => { const s = plan.by[b.id]; return !b.need ? 'ยังไม่ใส่ยอดบิล' : !s ? 'เงินและวงเงินไม่พอ' : !s.gap ? 'เงินพร้อม' : `${b.rest - s.gap >= 0.5 ? `ใช้เงินตัวเอง ${n0(b.rest - s.gap)} · ` : ''}กด ${s.uses.map(u => `<b>${esc(u.name)}</b> ${n0(Math.ceil(u.use))}${u.last ? ' ทางสุดท้าย' : ''}`).join(' + ')}`; };
+  runBills = bills; runEvents = [];
+  const r = runState(), hit = r.lack || r.tail, to = debts[0], from = closeBanks()[0], keep = Math.max(0, parseNum(saved('skw_keep', '1000')) || 0), c = closeCalc(to, from || acc(mainAccount()), keep), end = r.rows[r.rows.length - 1];
+  return `<section class="card"><div class="head" style="margin-bottom:4px"><h2>วันนี้ทำอะไร</h2>${near.length > 1 ? `<span class="small muted">บิลใน 2 วัน รวม <b class="num">${n0(near.reduce((n, b) => n + b.rest, 0))}</b></span>` : ''}</div>
+    ${list.map(b => todoRow(b.daysLeft <= 2 ? '📌' : '📅', `${b.daysLeft <= 2 ? 'จ่าย' : 'บิลถัดไป'} <b>${esc(b.name)}</b> ${when(b.daysLeft)}<small>${how(b)}</small>`, 'bill', b.id, b.need ? n0(b.rest) : '')).join('')}
+    ${!r.rows.length ? '' : hit ? todoRow('⚠️', `<b>${r.lack ? 'เงินจะไม่พอ' : 'ต้องใช้ทางสุดท้าย'} ${dayMon(hit.due)}</b><small>${esc(hit.name)} · ต้องหาสุทธิวันละ ${n0(r.lack ? r.need : r.needMain)}</small>`, 'goDue', '', '~' + n0(-hit.own - r.limit - (r.lack ? r.last : 0))) : todoRow('✅', `เงินผ่านถึง ${dayMon(end.due)}<small>${r.rows.some(x => x.own < -0.5) ? 'โดยใช้วงเงินช่วย · ' : ''}ยังไม่หักค่ากินอยู่</small>`, 'goDue')}
+    ${c.pay ? todoRow('🌙', `คืนนี้โอนเข้า <b>${esc(to.name)}</b><small>แตะเพื่อปิดวันและจด</small>`, 'closeDay', '', n0(c.pay)) : todoRow('🌙', `ปิดวัน<small>${c.near.length ? 'คืนนี้เก็บเงินไว้จ่ายบิลก่อน' : 'คืนนี้ยังไม่ต้องโอนเข้าหนี้'}</small>`, 'closeDay')}</section>`;
+}
+/**
+ * ข้อมูลที่ยังไม่ครบหรือน่าตรวจ debts = หนี้ที่ยังมียอดและจ่ายเอง o = { turn(a), kind(a), fee(a) = ใช้ค่าประมาณอยู่, done = [key ที่กดว่าถูกแล้ว], lumps, month, alerts }
+ * check = กดว่า "ถูกแล้ว" ได้ จะไม่ถามอีกจนกว่าตัวเลขจะเปลี่ยน
+ */
+function todoList(debts, o) {
+  const out = [], add = (key, act, id, text, check) => { if (!o.done.includes(key)) out.push({ key, act, id, text, check: Boolean(check) }); };
+  debts.filter(a => a.due && !a.settled && !a.fresh && !a.need && a.daysLeft <= 10).forEach(a => add('bill:' + a.id, 'bill', a.id, 'ใส่ยอดบิล ' + a.name));
+  debts.forEach(a => {
+    if (a.noRate) add('rate:' + a.id, 'editAccount', a.id, 'ใส่ดอกเบี้ย ' + a.name);
+    if (!a.dueDay) add('due:' + a.id, 'editAccount', a.id, 'ใส่วันครบกำหนด ' + a.name);
+    const pay = a.need || a.minPay || 0, int = a.balance * (a.rate || 0) / 1200;
+    if (pay && int - pay > 1) add('int:' + a.id + ':' + pay + ':' + a.rate, 'editAccount', a.id, a.name + ' จ่าย ' + Math.round(pay) + ' ไม่พอดอกเบี้ย ~' + Math.round(int) + ' ตรวจยอดและดอกเบี้ย', true);
+  });
+  const kind = debts.filter(a => !o.kind(a) && !a.limit), fee = debts.filter(a => o.turn(a) && o.fee(a));
+  if (kind.length) add('kind:' + kind.map(a => a.id).join(), 'cards', '', 'เลือกว่ากดคืนได้ไหม ' + kind.map(a => a.name).join(', '));
+  if (fee.length) add('fee:' + fee.map(a => a.id).join(), 'cards', '', 'ใส่ค่ากดจริงของบัตรเครดิต ' + fee.map(a => a.name).join(', '), true);
+  o.lumps.filter(x => x.month < o.month).forEach(x => add('lump:' + x.name + x.month, 'goEst', '', x.name + ' เลยเดือนแล้ว ลบออกหรือเลื่อนเดือน'));
+  if (!o.alerts) add('alerts', 'go', 'settings', 'เปิดการแจ้งเตือน Telegram');
+  return out;
+}
+const todoDone = () => { try { return JSON.parse(saved('skw_ok', '[]')) || []; } catch (e) { return []; } };
+let todoOpen = false;
+document.addEventListener('toggle', e => { if (e.target.id === 'todobox') todoOpen = e.target.open; }, true);
+function todoCard() {
+  const list = todoList(closeDebts(), { turn: canTurn, kind: a => drawRules().kinds?.[a.id], fee: a => drawRules().fees[a.id] === undefined && cashFee(a) > 0, done: todoDone(), lumps: D.est?.extra || [], month: D.today.slice(0, 7), alerts: D.settings.alertsOn || !D.settings.hasToken });
+  return list.length ? `<details id="todobox" ${todoOpen ? 'open' : ''}><summary>ยังไม่ครบ ${list.length} เรื่อง</summary><section class="card">${list.map(t => `<div style="display:flex;align-items:center;gap:8px">${todoRow('✏️', esc(t.text), t.act, t.id)}${t.check ? `<button class="btn sm" data-act="todoOk" data-id="${esc(t.key)}">ถูกแล้ว</button>` : ''}</div>`).join('')}</section></details>` : '';
+}
 function homeView() {
   const rows = yearRows(year), active = rows.filter(r => r.any).length || 1, sum = k => rows.reduce((n, r) => n + r[k], 0);
   const years = [...new Set([+D.today.slice(0, 4), year, ...D.txs.map(t => +t.date.slice(0, 4))])].sort((a, b) => b - a);
   const allYear = D.txs.filter(t => t.date.startsWith(year + '-')), inYear = allYear.filter(inHand);
   const kpi = (k, name) => `<div class="kpi" style="--c:var(--${k})"><span class="small muted">${name}เฉลี่ย/เดือน</span><b class="num">${n0(sum(k) / active)}</b><span class="small muted">ทั้งปี ${n0(sum(k))}${k === 'flow' ? `<br>${flowNote(sum('income') - sum('expense'), sum('debt'))}` : ''}</span></div>`;
   const share = MAIN.map(t => ({ name: TYPES[t].name, v: sum(t), c: TYPES[t].c })).filter(i => i.v > 0);
-  return `<div class="stack">${heroCard()}${open('debt').some(a => a.balance > 0 && !a.auto) ? '<button class="btn" data-act="closeDay">🌙 ปิดวัน · คืนนี้ควรโอนเข้าหนี้เท่าไร</button>' : ''}<div class="g2">${moveCard()}${shareCard()}</div>
+  return `<div class="stack">${heroCard()}${todayCard()}${todoCard()}<div class="g2">${moveCard()}${shareCard()}</div>
     <div class="head" style="margin:8px 0 0"><h2 style="font-size:19px">ภาพรวมทั้งปี</h2><select data-change="year" aria-label="เลือกปี" style="width:130px">${years.map(y => `<option value="${y}" ${y === year ? 'selected' : ''}>ปี ${y + 543}</option>`).join('')}</select></div>
     <div class="g4 ${sum('flow') < 0 ? 'two' : 'three'}">${kpi('income', 'รายรับ')}${kpi('expense', 'รายจ่าย')}${sum('flow') < 0 ? '' : kpi('flow', 'เงินในมือเพิ่ม')}</div>
     ${!share.length ? `<section class="card empty">ยังไม่มีรายการในปีนี้<br><br><button class="btn main" data-act="newTx">จดรายการแรก</button></section>` : `
@@ -1269,30 +1325,35 @@ function grabForm() {
   onSubmit(form, async () => { await change('setGrabCats', { income: ids('income'), cost: ids('expense') }); dlg.close(); });
 }
 /** บัตรที่นับวงเงินเหลือเป็นเงินสำรอง: ใบที่เลยกำหนดไม่นับ เพราะมักถูกระงับวงเงิน */
-const bufferCards = () => open('debt').filter(a => a.limit > 0 && leftOf(a) > 0 && !a.overdue && !a.auto && !D.noBuffer.includes(a.id));
-function bufferForm() {
-  const cards = open('debt').filter(a => a.limit > 0 && !a.auto).sort((x, y) => leftOf(y) - leftOf(x)), rules = drawRules(), base = a => /เครดิต/.test(D.groups.find(g => g.id === a.groupId)?.name || '') ? CREDIT_FEE * 100 : 0;
-  modal('วงเงินสำรอง', `<form><p class="muted">ติ๊กใบที่กดเป็นเงินได้จริง ใส่ค่ากดตามจริง และเลือกใบที่เก็บไว้เป็นทางสุดท้าย</p><div class="chips" style="margin:10px 0">${HOLDS.map(([m, name]) => `<button type="button" class="chip" data-hold="${m}" aria-pressed="${m === holdMonths}">คืนใน ${name}</button>`).join('')}</div>
-    ${cards.map(a => `<div data-card="${a.id}" style="border-top:1px solid var(--line);padding:12px 0"><div style="display:flex;justify-content:space-between;gap:12px"><b>${esc(a.name)}</b><span class="num">${n0(Math.max(0, leftOf(a)))}</span></div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px"><button type="button" class="chip" data-cid="${a.id}" aria-pressed="${!D.noBuffer.includes(a.id)}">กดได้</button><button type="button" class="chip" data-last="${a.id}" aria-pressed="${rules.last.includes(a.id)}">ทางสุดท้าย</button><label class="small muted" style="display:flex;align-items:center;gap:6px;margin-left:auto">ค่ากด %<input name="fee_${a.id}" class="num" inputmode="decimal" autocomplete="off" style="width:76px;height:36px" value="${rules.fees[a.id] ?? ''}" placeholder="${+base(a).toFixed(2)}"></label></div>
+const bufferCards = () => open('debt').filter(a => a.limit > 0 && leftOf(a) > 0 && !a.overdue && !a.auto && canTurn(a));
+/** ตั้งค่าบัตรและหนี้ที่เดียว: กดคืนได้ไหม ค่ากด ทางสุดท้าย และจะคืนเงินที่กดภายในกี่เดือน ใช้ทั้งหน้าต้องจ่ายและหน้าแผน */
+function cardForm() {
+  const list = open('debt').filter(a => !a.auto && (a.balance > 0 || a.limit > 0)).sort((x, y) => (y.limit > 0) - (x.limit > 0) || leftOf(y) - leftOf(x)), rules = drawRules(), base = a => /เครดิต/.test(D.groups.find(g => g.id === a.groupId)?.name || '') ? CREDIT_FEE * 100 : 0;
+  modal('ตั้งค่าบัตรและหนี้', `<form><p class="muted">ติ๊ก "กดคืนได้" เฉพาะใบที่จ่ายแล้วกดเงินออกมาได้อีก</p><div class="chips" style="margin:10px 0">${HOLDS.map(([m, name]) => `<button type="button" class="chip" data-hold="${m}" aria-pressed="${m === holdMonths}">คืนใน ${name}</button>`).join('')}</div>
+    ${list.map(a => `<div style="border-top:1px solid var(--line);padding:12px 0"><div style="display:flex;justify-content:space-between;gap:12px"><b>${esc(a.name)}</b><span class="small muted num">${a.limit > 0 ? 'วงเงินเหลือ ' + n0(Math.max(0, leftOf(a))) : 'ไม่ได้ใส่วงเงิน'}</span></div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px"><button type="button" class="chip" data-turn="${a.id}" aria-pressed="${canTurn(a)}">กดคืนได้</button><span data-more="${a.id}" style="display:contents"><button type="button" class="chip" data-last="${a.id}" aria-pressed="${rules.last.includes(a.id)}">ทางสุดท้าย</button><label class="small muted" style="display:flex;align-items:center;gap:6px;margin-left:auto">ค่ากด %<input name="fee_${a.id}" class="num" inputmode="decimal" autocomplete="off" style="width:76px;height:36px" value="${rules.fees[a.id] ?? ''}" placeholder="${+base(a).toFixed(2)}"></label></span></div>
       <p class="small muted" data-cost="${a.id}" style="margin-top:6px"></p></div>`).join('')}${footer('บันทึก')}</form>`);
   const form = $('form', dlg), on = (kind, id) => form.querySelector(`[data-${kind}="${id}"]`).getAttribute('aria-pressed') === 'true';
   const fee = a => { const v = form.elements['fee_' + a.id].value.trim(), n = parseNum(v); return v === '' ? base(a) : n >= 0 ? n : 0; };
   // เทียบเป็นบาทต่อการกด 1,000 รวมดอกและค่ากด ใบที่ไม่รู้ดอกเทียบไม่ได้
   const draw = () => {
-    const cost = a => fee(a) * 10 + (a.rate || 0) * 300 * holdMonths / 365, main = cards.filter(a => on('cid', a.id) && !on('last', a.id) && leftOf(a) > 0 && !a.noRate && !a.overdue).sort((x, y) => cost(x) - cost(y))[0];
-    cards.forEach(a => { const gap = main ? cost(a) - cost(main) : 0; form.querySelector(`[data-cost="${a.id}"]`).innerHTML = a.noRate ? 'ยังไม่ใส่ดอกเบี้ย เทียบไม่ได้' : `กด 1,000 คืนใน ${holdMonths} เดือน เสีย <b class="num">${n2(Math.round(cost(a) * 10) / 10)}</b>${main && main.id === a.id ? ' · <b class="income">ถูกสุด</b>' : on('last', a.id) && main && Math.abs(gap) >= 0.05 ? ` · ${gap < 0 ? 'ถูกกว่า' : 'แพงกว่า'} ${esc(main.name)} ${n2(Math.round(Math.abs(gap) * 10) / 10)}` : ''}`; });
+    const cost = a => fee(a) * 10 + (a.rate || 0) * 300 * holdMonths / 365, main = list.filter(a => a.limit > 0 && on('turn', a.id) && !on('last', a.id) && leftOf(a) > 0 && !a.noRate && !a.overdue).sort((x, y) => cost(x) - cost(y))[0];
+    list.forEach(a => {
+      const turn = on('turn', a.id), gap = main ? cost(a) - cost(main) : 0;
+      form.querySelector(`[data-more="${a.id}"]`).style.display = turn ? 'contents' : 'none';
+      form.querySelector(`[data-cost="${a.id}"]`).innerHTML = !turn ? 'จ่ายอย่างเดียว กดกลับไม่ได้' : a.noRate ? 'ยังไม่ใส่ดอกเบี้ย เทียบไม่ได้' : `กด 1,000 คืนใน ${holdMonths} เดือน เสีย <b class="num">${n2(Math.round(cost(a) * 10) / 10)}</b>${main && main.id === a.id ? ' · <b class="income">ถูกสุด</b>' : on('last', a.id) && main && Math.abs(gap) >= 0.05 ? ` · ${gap < 0 ? 'ถูกกว่า' : 'แพงกว่า'} ${esc(main.name)} ${n2(Math.round(Math.abs(gap) * 10) / 10)}` : ''}`;
+    });
   };
   form.addEventListener('click', e => {
-    const h = e.target.closest('[data-hold]'), b = e.target.closest('[data-cid],[data-last]');
+    const h = e.target.closest('[data-hold]'), b = e.target.closest('[data-turn],[data-last]');
     if (h) { setHold(h.dataset.hold); form.querySelectorAll('[data-hold]').forEach(x => x.setAttribute('aria-pressed', x === h)); }
     if (b) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
     if (h || b) draw();
   });
   form.addEventListener('input', draw); draw();
   onSubmit(form, async () => {
-    const fees = {}; cards.forEach(a => { const v = form.elements['fee_' + a.id].value.trim(); if (v !== '') fees[a.id] = parseNum(v); });
-    await change('setBuffer', { use: cards.filter(a => on('cid', a.id)).map(a => a.id), last: cards.filter(a => on('last', a.id)).map(a => a.id), fees }); dlg.close();
+    const fees = {}, ids = f => list.filter(f).map(a => a.id); list.forEach(a => { const v = form.elements['fee_' + a.id].value.trim(); fees[a.id] = v === '' ? '' : parseNum(v); });
+    await change('setForecast', { turn: ids(a => on('turn', a.id)), fix: ids(a => !on('turn', a.id)), last: ids(a => on('turn', a.id) && on('last', a.id)), fees }); dlg.close();
   });
 }
 const setHold = m => { holdMonths = +m; keepLocal('skw_hold', m); if (page === 'debts') render(); };
@@ -1305,7 +1366,7 @@ function waitPlanText(bills, p, events) {
   return `<p style="margin-top:10px">มีตอนนี้ <b class="num">${n0(D.plan.have)}</b> + รอเข้า <b class="num">${n0(sum(inc))}</b> <span class="small muted">(${days.map(short).join(', ')})</span>${out.length ? ` − รอจ่ายอื่น <b class="num">${n0(sum(out))}</b>` : ''}</p>
     ${verdict('ภายใน 10 วัน', gap10)}${verdict('ทุกรายการรอบนี้', gap)}
     <p>เงินพอ <b class="num">${ok.length}</b> จาก ${bills.length} รายการ${miss ? ` · เริ่มไม่พอที่ <b>${esc(miss.name)}</b> (${short(miss.due)}) ขาด ${n0(p.by[miss.id].gap)}` : p.cash >= 0.5 ? ` · เหลือ <b class="num">${n0(p.cash)}</b>` : ''}</p>
-    ${stop ? `<p class="small muted">คิดถึงก่อน ${esc(stop.name)} เพราะยังไม่ใส่ยอดบิล</p>` : ''}${gap >= 0.5 && open('debt').some(a => a.limit > 0) ? `<p>วงเงินสำรอง <b class="num">${n0(bufferCards().reduce((n, a) => n + leftOf(a), 0))}</b> <button class="btn sm" style="margin-left:8px" data-act="buffer">เลือกบัตร</button></p>` : ''}
+    ${stop ? `<p class="small muted">คิดถึงก่อน ${esc(stop.name)} เพราะยังไม่ใส่ยอดบิล</p>` : ''}${gap >= 0.5 && open('debt').some(a => a.limit > 0) ? `<p>วงเงินสำรอง <b class="num">${n0(bufferCards().reduce((n, a) => n + leftOf(a), 0))}</b> <button class="btn sm" style="margin-left:8px" data-act="cards">เลือกบัตร</button></p>` : ''}
     <p class="small muted">เป็นการลองคิด เงินยังไม่เข้าจริง · นับให้เฉพาะรายการที่ครบกำหนดตั้งแต่วันเงินเข้า · ยังไม่หักค่ากินอยู่ที่ไม่ได้จดล่วงหน้า</p>`;
 }
 /** ใต้ยอดที่ต้องเตรียม: มีเงินพอไหม ถ้าไม่พอต้องหาวันละเท่าไร */
@@ -1313,7 +1374,7 @@ function planText() {
   const p = D.plan, since = new Date(new Date(D.today) - 30 * 864e5).toISOString().slice(0, 10), g = grabStats(D.txs.filter(t => t.date > since));
   if (!p.need) return '';
   return `<p style="margin-top:10px">มีเงินสดและธนาคาร <b class="num">${n0(p.have)}</b></p>${(D.wait || []).some(t => t.type === 'income') ? `<p class="small muted">ยังไม่รวมที่${waitText()}</p>` : ''}${p.short
-    ? `<p>ต้องหาเพิ่ม <b class="num">${n0(p.short)}</b> · วันละ <b class="num">${n0(p.perDay)}</b></p>${g.work ? `<p class="small muted">Grab ได้จริงเฉลี่ยวันละ ${minus(Math.round(g.avg))}</p>` : ''}${open('debt').some(a => a.limit > 0) ? `<p>วงเงินสำรอง <b class="num">${n0(bufferCards().reduce((n, a) => n + leftOf(a), 0))}</b> <button class="btn sm" style="margin-left:8px" data-act="buffer">เลือกบัตร</button></p><p class="small muted">พื้นฟ้า = ต้องใช้วงเงิน หนี้จะเพิ่มและมีดอกเบี้ย</p>` : ''}`
+    ? `<p>ต้องหาเพิ่ม <b class="num">${n0(p.short)}</b> · วันละ <b class="num">${n0(p.perDay)}</b></p>${g.work ? `<p class="small muted">Grab ได้จริงเฉลี่ยวันละ ${minus(Math.round(g.avg))}</p>` : ''}${open('debt').some(a => a.limit > 0) ? `<p>วงเงินสำรอง <b class="num">${n0(bufferCards().reduce((n, a) => n + leftOf(a), 0))}</b> <button class="btn sm" style="margin-left:8px" data-act="cards">เลือกบัตร</button></p><p class="small muted">พื้นฟ้า = ต้องใช้วงเงิน หนี้จะเพิ่มและมีดอกเบี้ย</p>` : ''}`
     : '<p class="income"><b>✓ เงินพอจ่าย</b></p>'}`;
 }
 /**
@@ -1599,12 +1660,12 @@ function dayClose(have, keep, bills, owe, inAcc) {
   return { pay, other: Math.max(0, Math.floor(want - pay)) };
 }
 function closeDayForm() {
-  const debts = open('debt').filter(a => a.balance > 0 && !a.auto).sort((x, y) => (y.rate || 0) - (x.rate || 0) || x.balance - y.balance);
+  const debts = closeDebts();
   if (!debts.length) return toast('ไม่มีหนี้ที่ต้องจ่ายเอง');
   // หลังเที่ยงคืนยังนับเป็นงานของเมื่อวาน
   const late = new Date().getHours() < 5, day = late ? new Date(Date.parse(D.today) - 864e5).toISOString().slice(0, 10) : D.today, list = D.txs.filter(t => t.date === day), g = grabStats(list);
   const swiped = list.reduce((n, t) => t.type === 'expense' && isDebt(t.from) && D.grab.cost.some(c => c.name === t.category) ? n + t.amount : n, 0);
-  const group = a => D.groups.find(x => x.id === a.groupId)?.name || '', banks = open('asset').filter(a => a.balance > 0 && !/wallet|วอลเล็?ท|เงินสด/i.test(group(a))).sort((x, y) => y.balance - x.balance);
+  const banks = closeBanks();
   let keep = '1000'; try { keep = localStorage.getItem('skw_keep') ?? '1000'; } catch (e) { /* ใช้ค่าเริ่มต้น */ }
   const row = (name, v) => `<div style="display:flex;justify-content:space-between;gap:12px;margin-top:6px"><span>${name}</span><b class="num">${v}</b></div>`;
   modal('ปิดวัน ' + dayMon(day), `<form><div>${row('🚗 Grab หลังหักต้นทุน', minus(Math.round((g.got - g.cost) * 100) / 100))}${swiped ? row('รูดบัตรจ่ายต้นทุน Grab', n2(Math.round(swiped * 100) / 100)) : ''}${row('มีเงินสดและธนาคาร', n2(D.plan.have))}<div id="cdsum"></div></div>
@@ -1614,12 +1675,10 @@ function closeDayForm() {
     <p class="small muted">โอนเงินจริงในแอปธนาคารก่อน แล้วค่อยกดจด</p>${footer('โอนแล้ว จดรายการ')}</form>`);
   const form = $('form', dlg), f = form.elements; let typed = false;
   const draw = () => {
-    const to = acc(f.to.value), from = acc(f.from.value), spare = Math.max(0, parseNum(f.keep.value) || 0), rest = a => Math.max(0, (a.need || 0) - (a.paid || 0)), due = open('debt').filter(a => a.balance > 0 && a.due && !a.auto && !isPaid(a) && a.id !== to.id);
-    const near = due.filter(a => a.daysLeft <= 1), next = due.filter(a => a.daysLeft > 1 && a.daysLeft <= 3), sum = x => x.reduce((n, a) => n + rest(a), 0), miss = near.filter(a => !a.need).length;
-    const r = dayClose(D.plan.have, spare, sum(near), to.balance, from ? Math.max(0, from.balance) : 0), done = D.txs.reduce((n, t) => t.type === 'transfer' && t.to === to.id && t.date >= day ? n + t.amount : n, 0);
-    $('#cdsum', dlg).innerHTML = (near.length ? row(`กันไว้จ่ายบิลถึงพรุ่งนี้ <span class="small muted">${near.map(a => esc(a.name)).join(', ')}</span>`, n2(sum(near))) : '') + (miss ? `<p class="small muted">มี ${miss} บิลที่ยังไม่ใส่ยอด ยังไม่ได้กันเงินให้</p>` : '') + (done ? row(`โอนเข้า ${esc(to.name)} แล้ว`, n2(Math.round(done * 100) / 100)) : '');
+    const to = acc(f.to.value), from = acc(f.from.value), r = closeCalc(to, from, Math.max(0, parseNum(f.keep.value) || 0)), { near, next, sum } = r, miss = near.filter(a => !a.need).length, done = D.txs.reduce((n, t) => t.type === 'transfer' && t.to === to.id && t.date >= day ? n + t.amount : n, 0);
+    $('#cdsum', dlg).innerHTML = (near.length ? row(`กันไว้จ่ายบิลใน 2 วัน <span class="small muted">${near.map(a => esc(a.name)).join(', ')}</span>`, n2(sum(near))) : '') + (miss ? `<p class="small muted">มี ${miss} บิลที่ยังไม่ใส่ยอด ยังไม่ได้กันเงินให้</p>` : '') + (done ? row(`โอนเข้า ${esc(to.name)} แล้ว`, n2(Math.round(done * 100) / 100)) : '');
     if (!typed) f.amount.value = r.pay || '';
-    $('#cdnote', dlg).innerHTML = (!r.pay && !r.other ? '<p><b>คืนนี้ไม่ต้องโอน</b> เก็บเงินไว้เป็นเงินสำรองและจ่ายบิลก่อน</p>' : '') + (r.other ? `<p class="small">โอนเพิ่มได้อีก <b class="num">${n0(r.other)}</b> แต่อยู่ในเงินสดหรือบัญชีอื่น</p>` : '') + (next.length ? `<p class="small muted">บิลถัดไปใน 3 วัน รวม ${n0(sum(next))} (${next.map(a => esc(a.name)).join(', ')})</p>` : '');
+    $('#cdnote', dlg).innerHTML = (!r.pay && !r.other ? '<p><b>คืนนี้ไม่ต้องโอน</b> เก็บเงินไว้เป็นเงินสำรองและจ่ายบิลก่อน</p>' : '') + (r.other ? `<p class="small">โอนเพิ่มได้อีก <b class="num">${n0(r.other)}</b> แต่อยู่ในเงินสดหรือบัญชีอื่น</p>` : '') + (next.length ? `<p class="small muted">บิลอีก 3 วัน รวม ${n0(sum(next))} (${next.map(a => esc(a.name)).join(', ')})</p>` : '');
   };
   form.addEventListener('input', e => { if (e.target.name === 'amount') typed = true; else { if (e.target.name === 'keep') try { localStorage.setItem('skw_keep', e.target.value); } catch (x) { /* จำไม่ได้ก็ใช้ต่อได้ */ } draw(); } });
   onSubmit(form, async v => { await change('payDebt', { to: v.to, from: v.from, amount: parseNum(v.amount), interest: '', date: D.today, note: '' }); dlg.close(); });
@@ -1798,10 +1857,10 @@ const ACT = {
     if (r.months === null) throw new Error('ยอดนี้หนี้ไม่หมด กรุณาเพิ่มยอด');
     await change('setPayoff', { total, end: planEnd(r.months) });
   }),
-  debtTab: id => { debtTab = id; render(); }, hold: id => setHold(id), planView: id => { planView = id; render(); }, kinds: () => kindsForm(),
+  debtTab: id => { debtTab = id; render(); }, hold: id => setHold(id), planView: id => { planView = id; render(); }, addLump: () => lumpForm(), delLump: i => confirmBox(`ลบ "${lumps()[+i].name}"?`, 'ลบจากแผน ไม่กระทบรายการที่จดไว้', 'ลบ', () => change('setForecast', { extra: lumps().filter((x, k) => k !== +i) })),
   saveEst: (id, el) => attempt(el, async () => { const v = {}; document.querySelectorAll('[data-estin]').forEach(i => { v[i.dataset.estin] = i.value.trim() === '' ? '' : parseNum(i.value); }); await change('setForecast', { est: v }); estDraft = null; render(); }), planWait: () => { planWait = !planWait; render(); }, flowTab: id => { flowTab = id; render(); }, cutGroup: id => { cutGroup = id; render(); }, cutUnit: id => { cutUnit = id; render(); }, cutDay: id => { cutDay = id === D.today ? '' : id; render(); scrollTo(0, 0); },
   month: by => { month = shiftMonth(month, +by); render(); }, day: d => { filter = { month: d, type: '', account: '', q: '' }; goTo('txs'); }, monthAdjust: () => { filter = { month, type: 'adjust', account: '', q: '' }; goTo('txs'); }, waiting: () => { filter = { month: '', type: '', account: '', q: '' }; goTo('txs'); }, monthTxs: () => { filter = { month, type: '', account: '', q: '' }; goTo('txs'); },
-  account: accountMenu, pay: payForm, bill: billForm, grabCats: grabForm, buffer: bufferForm,
+  account: accountMenu, pay: payForm, bill: billForm, grabCats: grabForm, cards: () => cardForm(), goDue: () => { debtTab = 'due'; goTo('debts'); }, goEst: () => { debtTab = 'plan'; planView = 'est'; goTo('debts'); }, todoOk: id => { keepLocal('skw_ok', JSON.stringify([...todoDone(), id].slice(-60))); render(); },
   markPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, paid: true }); dlg.close(); }), unmarkPaid: (id, el) => attempt(el, async () => { await change('setBill', { id, undo: true }); dlg.close(); }), draw: drawForm, balance: balanceForm, sync: syncForm, ports: portsForm, move: moveForm,
   portSync: (id, el) => attempt(el, async () => {
     toast('กำลังดึงยอด อาจใช้เวลาครึ่งนาที');
