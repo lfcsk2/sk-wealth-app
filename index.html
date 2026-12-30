@@ -378,7 +378,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.60'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.61'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -1889,7 +1889,7 @@ function accountForm(groupId, a) {
   modal(a ? 'แก้ไขบัญชี' : `เพิ่มบัญชีใน ${g.name}`, `<form>${a ? `<p class="muted">${debt ? 'หนี้ตอนนี้' : 'ยอดตอนนี้'}</p><p class="num" id="nowbal" style="font-size:28px;font-weight:700;margin-bottom:12px"></p>` : ''}<label class="f">ชื่อบัญชี<input name="name" required maxlength="60" value="${esc(v.name || '')}" autocomplete="off" placeholder="${debt ? 'เช่น KBank Visa' : g.section === 'invest' ? 'เช่น พอร์ต CXM 1' : 'เช่น SCB ออมทรัพย์'}"></label>
     <label class="f">หมวด<select name="groupId">${D.groups.filter(x => x.section === g.section).map(x => `<option value="${x.id}" ${x.id === groupId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
     ${a ? '' : start}
-    ${debt ? `<div class="row">${num('limit', 'วงเงิน (ถ้ามี)', v.limit)}${num('minPay', 'ค่างวด/ขั้นต่ำต่อเดือน', v.minPay)}${num('dueDay', 'ครบกำหนดทุกวันที่', v.dueDay, '1-31')}${num('statementDay', 'ตัดรอบทุกวันที่ (บัตร)', v.statementDay, '1-31')}${num('rate', 'ดอกเบี้ย % ต่อปี', v.rate || (a && !a.noRate ? '0' : ''), 'ไม่มีดอกเบี้ยใส่ 0')}<div class="f"><span class="small muted">วงเงินคงเหลือ</span><div id="left" style="padding:8px 0;font-size:18px"></div></div></div>` : ''}${debt ? `<label style="display:flex;gap:10px;align-items:flex-start;margin-top:14px"><input type="checkbox" name="auto" style="width:22px;height:22px;flex:none;margin:0" ${v.auto ? 'checked' : ''}><span><b>หักเงินเดือนอัตโนมัติ</b><span class="small muted" style="display:block">ถึงวันครบกำหนด ระบบจดให้เอง ไม่ต้องเตรียมเงินและไม่เตือน หนี้ลดตามค่างวดหลังหักดอกเบี้ย</span></span></label>` : ''}${a ? `<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px">${start}<p class="small muted">ยอดก่อนจดรายการแรก ไม่เปลี่ยนตามการรับจ่าย <b>ปกติไม่ต้องแก้</b></p></div>` : ''}${footer('บันทึก')}</form>`);
+    ${debt ? `<div class="row">${num('limit', 'วงเงิน (ถ้ามี)', v.limit)}${num('minPay', 'ค่างวด/ขั้นต่ำต่อเดือน', v.minPay)}${num('dueDay', 'ครบกำหนดทุกวันที่', v.dueDay, '1-31')}${num('statementDay', 'ตัดรอบทุกวันที่ (บัตร)', v.statementDay, '1-31')}${num('rate', 'ดอกเบี้ย % ต่อปี', v.rate || (a && !a.noRate ? '0' : ''), 'ไม่มีดอกเบี้ยใส่ 0')}<div class="f"><span class="small muted">วงเงินคงเหลือ</span><div id="left" style="padding:8px 0;font-size:18px"></div></div></div>` : ''}${debt ? `<label style="display:flex;gap:10px;align-items:flex-start;margin-top:14px"><input type="checkbox" name="auto" style="width:22px;height:22px;flex:none;margin:0" ${v.auto ? 'checked' : ''}><span><b>หักเงินเดือนอัตโนมัติ</b><span class="small muted" style="display:block">ถึงวันครบกำหนด ระบบจดให้เอง ไม่ต้องเตรียมเงินและไม่เตือน หนี้ลดตามค่างวดหลังหักดอกเบี้ยที่คิดตามจำนวนวัน</span></span></label>` : ''}${a ? `<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px">${start}<p class="small muted">ยอดก่อนจดรายการแรก ไม่เปลี่ยนตามการรับจ่าย <b>ปกติไม่ต้องแก้</b></p></div>` : ''}${footer('บันทึก')}</form>`);
   // ยอดตอนนี้ = ยอดเริ่มต้นในช่อง + รายการที่จดไว้แล้วของบัญชีนี้
   const form = $('form', dlg), moved = a ? a.balance - a.opening : 0;
   const show = () => {
