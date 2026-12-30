@@ -378,7 +378,7 @@ svg text { font-size: 13px; }
 
 <script>
 'use strict';
-const VERSION = '0.59'; // ต้องตรงกับ APP_VERSION ใน Code.gs
+const VERSION = '0.60'; // ต้องตรงกับ APP_VERSION ใน Code.gs
 const $ = (s, el = document) => el.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TYPES = {
@@ -623,7 +623,7 @@ function autoLine() {
 const dueTone = (a, ready, lend) => { const near = !a.settled && a.daysLeft <= 3; return !a.due ? '' : a.overdue ? 'late' : a.fresh ? 'done' : ready || lend ? (ready ? 'done' : 'lend') + (near ? ' near' : '') : near ? 'soon' : ''; };
 function debtsView() {
   const all = open('debt'), owed = all.filter(a => a.balance > 0);
-  return `<div class="stack narrow"><h2 style="font-size:19px">หนี้สิน</h2>${all.length ? debtBoard(all, owed) : ''}${debtTab === 'int' ? intCard() : ''}
+  return `<div class="stack narrow"><h2 style="font-size:19px">หนี้สิน</h2>${all.length ? debtBoard(all, owed) : ''}${debtTab === 'int' ? billIntCard() + intCard() : ''}
     <details id="debtall" ${debtOpen || !all.length ? 'open' : ''}><summary>จัดการบัญชีหนี้ และดูยอดรวม</summary><div class="stack">${debtCard()}${sectionCard('debt')}</div></details></div>`;
 }
 /**
@@ -1122,6 +1122,35 @@ function intCard() {
     <p>${gap ? `<b class="${gap < 0 ? 'income' : 'expense'}">${gap < 0 ? '▼ ลดลง' : '▲ เพิ่มขึ้น'} ${n2(Math.abs(gap))}</b> <span class="muted">ต่อวัน จาก ${dateText(from.day)}</span>` : `<span class="muted">เท่ากับ ${dateText(from.day)}</span>`}</p>
     <div id="ichart" style="margin-top:10px"></div><p class="small muted" style="margin-top:6px">เส้นลง = หนี้เบาลง${pts.some(p => !p.known) ? ' · เส้นประ = ก่อนเริ่มจด' : ''} · ดอกเบี้ยและค่าธรรมเนียมที่จดเดือนนี้ ${n2(Math.round(paid * 100) / 100)}</p>
     <div style="border-top:1px solid var(--line);margin-top:14px;padding-top:14px"><label class="f">ถ้าจ่ายหนี้เพิ่ม (บาท)<input id="extra" class="num" inputmode="decimal" autocomplete="off" value="${esc(extraPay)}"></label><div id="extraout">${extraText()}</div></div></section>`;
+}
+/**
+ * ดอกเบี้ยจริงตามบิล (เก็บใน bills คีย์ 'i' + เดือนที่ครบกำหนด) ใช้เทียบเดือนต่อเดือน ไม่เกี่ยวกับยอดหนี้และรายจ่าย
+ * null = ยังไม่ได้ใส่ from/to = ผลรวมเฉพาะใบที่ใส่ครบทั้งสองเดือน จึงเทียบกันได้จริง
+ */
+function billInts(list, month, prev) {
+  const get = (a, m) => a.bills['i' + m] ?? null, rows = list.map(a => ({ id: a.id, name: a.name, now: get(a, month), old: get(a, prev) })).sort((x, y) => (y.now ?? -1) - (x.now ?? -1) || (y.old ?? -1) - (x.old ?? -1));
+  const both = rows.filter(r => r.now !== null && r.old !== null), sum = (l, k) => Math.round(l.reduce((n, r) => n + (r[k] || 0), 0) * 100) / 100;
+  return { rows, both: both.length, now: sum(rows, 'now'), old: sum(rows, 'old'), from: sum(both, 'old'), to: sum(both, 'now') };
+}
+let billMonth = '';
+const hasInt = a => Object.keys(a.bills || {}).some(k => k[0] === 'i');
+/** เดือนที่แสดง: ที่เลือกไว้ หรือเดือนล่าสุดที่ใส่แล้ว หรือเดือนของบิลใบถัดไป */
+const billMonthNow = () => billMonth || D.accounts.flatMap(a => Object.keys(a.bills || {}).filter(k => k[0] === 'i').map(k => k.slice(1))).sort().pop() || (open('debt').map(a => a.due).filter(Boolean).sort()[0] || D.today).slice(0, 7);
+function billIntCard() {
+  const list = D.accounts.filter(a => a.section === 'debt' && (hasInt(a) || !a.closed && !a.auto && a.balance > 0 && (a.rate || a.noRate)));
+  if (!list.length) return '';
+  const m = billMonthNow(), prev = shiftMonth(m, -1), r = billInts(list, m, prev), cell = v => v === null ? '<span class="muted">ใส่</span>' : n2(v);
+  const diff = x => x.now === null || x.old === null ? '' : Math.abs(x.now - x.old) < 0.5 ? '<span class="muted">เท่าเดิม</span>' : `<b class="${x.now < x.old ? 'income' : 'expense'}">${x.now < x.old ? '▼' : '▲'} ${n0(Math.abs(x.now - x.old))}</b>`;
+  return `<section class="card"><div class="head"><h2>ดอกเบี้ยตามบิล</h2><div class="month"><button class="icon" data-act="intMonth" data-id="-1" aria-label="เดือนก่อน">‹</button><b>${monthText(m)}</b><button class="icon" data-act="intMonth" data-id="1" aria-label="เดือนถัดไป">›</button></div></div>
+    <p>${r.both ? `${moved(r.from, r.to)} <span class="small muted">จาก${monthText(prev)} · เทียบ ${r.both} ใบที่ใส่ครบ 2 เดือน</span>` : '<span class="muted">ใส่ครบ 2 เดือนแล้วจะเทียบให้ว่าเพิ่มหรือลด</span>'}</p>
+    <table class="cats" id="billint" style="margin-top:8px"><thead><tr><th>หนี้</th><th class="r">${monShort(prev)}</th><th class="r">${monShort(m)}</th><th class="r">เทียบ</th></tr></thead><tbody>${r.rows.map(x => `<tr class="tap" data-act="intBill" data-id="${x.id}"><td><button aria-label="ใส่ดอกเบี้ยตามบิล ${esc(x.name)}">${esc(x.name)} <span class="muted">›</span></button></td><td class="r num">${cell(x.old)}</td><td class="r num">${cell(x.now)}</td><td class="r num">${diff(x)}</td></tr>`).join('')}<tr><td><b>รวมที่ใส่แล้ว</b></td><td class="r num"><b>${r.old ? n2(r.old) : '–'}</b></td><td class="r num"><b>${r.now ? n2(r.now) : '–'}</b></td><td></td></tr></tbody></table>
+    <p class="small muted" style="margin-top:8px">เดือน = เดือนที่บิลครบกำหนด · ใส่ตอนจ่ายหนี้ หรือแตะที่ใบนั้น · ใช้เทียบอย่างเดียว ไม่เปลี่ยนยอดหนี้</p></section>`;
+}
+function intBillForm(id) {
+  const a = D.accounts.find(x => x.id === id), cur = billMonthNow(), now = D.today.slice(0, 7), months = [...new Set([cur, ...Array.from({ length: 8 }, (_, i) => shiftMonth(now, 1 - i))])].sort().reverse(), val = m => a.bills['i' + m] ?? '';
+  modal('ดอกเบี้ยตามบิล: ' + a.name, `<form><div class="row"><label class="f">บิลที่ครบกำหนดเดือน<select name="month">${months.map(m => `<option value="${m}" ${m === cur ? 'selected' : ''}>${monthText(m)}</option>`).join('')}</select></label><label class="f">ดอกเบี้ยในบิล (บาท)<input name="amount" class="num" inputmode="decimal" autocomplete="off" value="${val(cur)}"></label></div><p class="small muted">บวกทุกบรรทัดที่เป็นดอกเบี้ย แล้วลบเงินคืนดอกเบี้ย · เว้นว่าง = ลบ</p>${footer('บันทึก')}</form>`);
+  const f = $('form', dlg); f.elements.month.addEventListener('change', e => { f.elements.amount.value = val(e.target.value); });
+  onSubmit(f, async v => { await change('setBill', { id, month: v.month, interest: parseNum(v.amount) }); billMonth = v.month; dlg.close(); render(); });
 }
 /** ดอกเบี้ยที่ลดได้ถ้าจ่ายเพิ่ม: ดูทุกหนี้ = 3 ก้อนที่ลดได้มากสุดต่อวัน */
 function extraText() {
@@ -1682,9 +1711,9 @@ function billForm(id) {
   onSubmit($('form', dlg), async v => { await change('setBill', { id, amount: parseNum(v.amount) }); dlg.close(); });
 }
 function payForm(id) {
-  const a = acc(id);
+  const a = acc(id), bm = (a.due || D.today).slice(0, 7), was = a.rate ? a.bills?.['i' + bm] ?? '' : ''; // หนี้ที่ใส่อัตรา: ดอกเบี้ยอยู่ในยอดหนี้แล้ว ช่องนี้จึงเก็บไว้เทียบอย่างเดียว
   modal('จ่ายหนี้: ' + a.name, `<form><p class="muted">ยอดค้าง ฿${n2(a.balance)}</p><label class="f">จำนวนที่จ่าย (บาท)<input class="amount num" name="amount" inputmode="decimal" required autocomplete="off" value="${Math.max(0, (a.due ? a.need - a.paid : a.minPay) || 0) || ''}"></label>
-    <label class="f">ในนี้เป็นดอกเบี้ย/ค่าธรรมเนียมเท่าไร (ไม่บังคับ)<input name="interest" inputmode="decimal" autocomplete="off" placeholder="0"></label><p class="small muted">ดอกเบี้ยจะนับเป็นรายจ่าย ส่วนที่เหลือไปลดยอดหนี้</p>
+    <label class="f">${a.rate ? `ดอกเบี้ยในบิล${monthText(bm)}` : 'ในนี้เป็นดอกเบี้ย/ค่าธรรมเนียมเท่าไร'} (ไม่บังคับ)<input name="interest" inputmode="decimal" autocomplete="off" placeholder="0" value="${was}"></label><p class="small muted">${a.rate ? 'เก็บไว้เทียบกับเดือนก่อนอย่างเดียว ยอดที่จ่ายไปลดหนี้เต็มจำนวน' : 'ดอกเบี้ยจะนับเป็นรายจ่าย ส่วนที่เหลือไปลดยอดหนี้'}</p>
     <div class="row"><label class="f">จ่ายจาก<select name="from" required>${accountOptions(['asset'], mainAccount(), usage('from', t => t.type === 'transfer' && acc(t.to)?.section === 'debt'))}</select></label>${dateField()}</div><label class="f">รายละเอียด (ไม่บังคับ)<input name="note" maxlength="200"></label>${footer('บันทึกการจ่าย')}</form>`);
   onSubmit($('form', dlg), async v => { await change('payDebt', { ...v, to: id, amount: parseNum(v.amount), interest: parseNum(v.interest) }); dlg.close(); });
 }
@@ -1884,7 +1913,7 @@ const attempt = async (el, fn) => { el.disabled = true; try { await fn(); } catc
 const ACT = {
   go: goTo, close: () => dlg.close(),
   update: () => window.open(D.settings.webUrl, '_top'), // หน้าเว็บอยู่ในกรอบของ Google รีโหลดตัวเองไม่ได้ ต้องเปิดลิงก์ใหม่ทั้งหน้า
-  avg: name => avgForm(name), closeDay: () => closeDayForm(), newTx: () => txForm(), editTx: id => { const t = allTxs().find(x => x.id === id); t.type === 'adjust' ? adjustMenu(t) : txForm(t); },
+  intBill: id => intBillForm(id), intMonth: by => { billMonth = shiftMonth(billMonthNow(), +by); render(); }, avg: name => avgForm(name), closeDay: () => closeDayForm(), newTx: () => txForm(), editTx: id => { const t = allTxs().find(x => x.id === id); t.type === 'adjust' ? adjustMenu(t) : txForm(t); },
   opening: openingForm, toOpening: (id, el) => attempt(el, async () => { await change('adjustToOpening', id); dlg.close(); }),
   delTx: id => { const t = allTxs().find(x => x.id === id); confirmBox('ลบรายการนี้?', `${t.category || TYPES[t.type].name} ฿${n2(t.amount)} วันที่ ${dateText(t.date)} ${t.note} ยอดบัญชีจะคำนวณใหม่`, 'ลบ', () => change('deleteTx', id)); },
   more: () => { shown += 200; $('#txlist').innerHTML = txList(); },
